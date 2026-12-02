@@ -1,0 +1,85 @@
+/**
+ * @file frontend/src/app/globals.css
+ * Base Tailwind directives + global CSS custom properties.
+ */
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-primary: #05080f;
+  --bg-secondary: #0a1020;
+  --bg-card: rgba(15, 26, 53, 0.6);
+  --accent-violet: #8b5cf6;
+  --accent-cyan: #22d3ee;
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --border-glass: rgba(255, 255, 255, 0.08);
+}
+
+@layer base {
+  html { @apply scroll-smooth; }
+  body {
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+    font-family: 'Inter', ui-sans-serif, system-ui;
+    @apply antialiased;
+  }
+  h1, h2, h3, h4, h5, h6 { @apply font-semibold tracking-tight; }
+  code, pre { font-family: 'JetBrains Mono', ui-monospace; }
+}
+
+@layer components {
+  /* Glass card */
+  .glass-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border-glass);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    @apply rounded-2xl;
+  }
+
+  /* Primary gradient button */
+  .btn-primary {
+    background: linear-gradient(135deg, #7c3aed, #06b6d4);
+    @apply text-white font-semibold px-6 py-3 rounded-xl
+           transition-all duration-200 hover:opacity-90 active:scale-95
+           focus:outline-none focus:ring-2 focus:ring-violet-500 focus:ring-offset-2
+           focus:ring-offset-navy-900 disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  /* Ghost / outline button */
+  .btn-ghost {
+    @apply border border-white/10 text-slate-300 font-medium px-6 py-3 rounded-xl
+           transition-all duration-200 hover:bg-white/5 active:scale-95
+           focus:outline-none focus:ring-2 focus:ring-white/20
+           disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  /* Form input */
+  .input-field {
+    @apply w-full rounded-xl border border-white/10 bg-navy-800/60 px-4 py-2.5 text-sm
+           text-slate-100 placeholder:text-slate-500
+           focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-violet-500
+           transition-colors;
+  }
+
+  /* Live badge */
+  .badge-live {
+    @apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full
+           text-xs font-semibold uppercase tracking-widest
+           bg-red-500/10 text-red-400 border border-red-500/20;
+  }
+}
+
+@layer utilities {
+  .text-gradient {
+    background: linear-gradient(135deg, #a78bfa, #22d3ee);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+}
