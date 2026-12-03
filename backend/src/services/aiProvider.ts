@@ -124,6 +124,10 @@ function parseNvidiaToolCalls(message: any): ChatToolCall[] {
   return parsed.filter((call, index, all) => all.findIndex((item) => item.name === call.name && JSON.stringify(item.args) === JSON.stringify(call.args)) === index);
 }
 
+function isExplicitCodingRequest(text: string): boolean {
+  return /\b(?:coding problem|coding task|code editor|programming problem|algorithm problem|leetcode|write (?:the )?(?:code|solution)|give me (?:a )?code)\b/i.test(text);
+}
+
 export async function generateStructuredJson<T>(options: {
   prompt: string;
   schemaName: string;
@@ -277,11 +281,24 @@ export async function generateChatReply(options: {
           },
         }));
 
+        const lastUserMessage = [...options.history].reverse().find((turn) => turn.role === "user")?.text ?? "";
+        const codingToolRequested = Boolean(
+          openAiTools?.some((tool) => tool.function.name === "show_code_problem") &&
+          isExplicitCodingRequest(lastUserMessage),
+        );
+
         const payload = await callNvidiaChat({
           model: env.NVIDIA_TEXT_MODEL,
           messages,
           temperature: 0.6,
-          ...(openAiTools?.length ? { tools: openAiTools, tool_choice: "auto" } : {}),
+          ...(openAiTools?.length
+            ? {
+                tools: openAiTools,
+                tool_choice: codingToolRequested
+                  ? { type: "function", function: { name: "show_code_problem" } }
+                  : "auto",
+              }
+            : {}),
         });
 
         const choice = payload?.choices?.[0]?.message;
