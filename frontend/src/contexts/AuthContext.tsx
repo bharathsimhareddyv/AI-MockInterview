@@ -24,6 +24,15 @@ export interface AuthUser {
   email: string;
   role: "student" | "admin";
   avatarUrl?: string;
+  monthlyMinutesUsed?: number;
+  monthlyMinutesQuota?: number;
+  technologies?: Array<{
+    techId: string;
+    name: string;
+    selfLevel: "beginner" | "intermediate" | "advanced";
+    goal?: string;
+    addedAt: string;
+  }>;
 }
 
 interface AuthState {

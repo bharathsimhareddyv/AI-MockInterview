@@ -19,6 +19,7 @@ import {
   IHistoryEntry,
 } from "../models";
 import { sanitize } from "../lib/sanitize";
+import { env } from "../lib/env";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -104,6 +105,7 @@ export async function appendTranscript(
     speaker: t.speaker,
     text: t.text,
     at: t.at ?? new Date(),
+    expiresAt: new Date(Date.now() + env.TRANSCRIPT_RETENTION_DAYS * 86_400_000),
   }));
 
   // ordered: false → continue on duplicate key errors (safe re-flush)

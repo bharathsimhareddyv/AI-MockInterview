@@ -10,6 +10,12 @@ export interface WsStartSession {
   type: "START_SESSION";
   sessionId: string;
   token: string; // JWT – validated server-side; never log this
+  interviewer?: "panel" | "male" | "female";
+}
+
+export interface WsSetInterviewer {
+  type: "SET_INTERVIEWER";
+  interviewer: "panel" | "male" | "female";
 }
 
 export interface WsAudioChunk {
@@ -24,13 +30,59 @@ export interface WsEndSession {
   sessionId: string;
 }
 
-export type ClientWsMessage = WsStartSession | WsAudioChunk | WsEndSession;
+export interface WsTextTurn {
+  type: "TEXT_TURN";
+  text: string;
+}
+
+export type ClientWsMessage = WsStartSession | WsAudioChunk | WsEndSession | WsTextTurn | WsSetInterviewer;
 
 // ─── Server → Client ────────────────────────────────────────────────────────
 
 export interface WsSessionReady {
   type: "SESSION_READY";
   sessionId: string;
+  resumed?: boolean;
+}
+
+export interface WsSessionResumed {
+  type: "SESSION_RESUMED";
+  sessionId: string;
+}
+
+export interface WsReconnecting {
+  type: "RECONNECTING";
+  attempt?: number;
+  maxAttempts?: number;
+  timeLeft?: string;
+  reason?: string;
+}
+
+export interface WsAudioFlush {
+  type: "AUDIO_FLUSH";
+}
+
+export interface WsUiEvent {
+  type: "UI_EVENT";
+  name: string;
+  args: Record<string, unknown>;
+}
+
+export interface WsTimeWarning {
+  type: "TIME_WARNING";
+  minutesRemaining: number;
+}
+
+export interface WsProviderStatus {
+  type: "PROVIDER_STATUS";
+  provider: "gemini" | "nvidia";
+  mode: "live_audio" | "chat_tts";
+  message?: string;
+}
+
+export interface WsSpeakText {
+  type: "SPEAK_TEXT";
+  text: string;
 }
 
 export interface WsTranscriptChunk {
@@ -68,6 +120,13 @@ export interface WsSessionEnded {
 
 export type ServerWsMessage =
   | WsSessionReady
+  | WsSessionResumed
+  | WsReconnecting
+  | WsAudioFlush
+  | WsUiEvent
+  | WsTimeWarning
+  | WsProviderStatus
+  | WsSpeakText
   | WsTranscriptChunk
   | WsAudioResponse
   | WsLipSyncCue

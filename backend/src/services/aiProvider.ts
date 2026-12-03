@@ -1,0 +1,367 @@
+/**
+ * @file backend/src/services/aiProvider.ts
+ * Dual-provider AI service with automatic bidirectional failover:
+ * Gemini <-> NVIDIA NIM (OpenAI-compatible API).
+ */
+
+import { GoogleGenAI, type FunctionDeclaration } from "@google/genai";
+import { z } from "zod";
+import { env } from "../lib/env";
+
+export type AiProviderName = "gemini" | "nvidia";
+
+let runtimePrimaryProvider: AiProviderName | null = null;
+
+export function setRuntimePrimaryProvider(provider: AiProviderName): void {
+  runtimePrimaryProvider = provider;
+}
+
+export function getRuntimePrimaryProvider(): AiProviderName {
+  return runtimePrimaryProvider ?? env.AI_PRIMARY_PROVIDER;
+}
+
+export interface ChatTurnMessage {
+  role: "user" | "assistant";
+  text: string;
+}
+
+export interface ChatToolCall {
+  name: string;
+  args: Record<string, unknown>;
+}
+
+export interface ChatReplyResult {
+  provider: AiProviderName;
+  text: string;
+  toolCalls: ChatToolCall[];
+}
+
+const geminiClient = env.GEMINI_API_KEY ? new GoogleGenAI({ apiKey: env.GEMINI_API_KEY }) : null;
+
+export function getGeminiClient(): GoogleGenAI | null {
+  return geminiClient;
+}
+
+export function getProviderOrder(preferred?: AiProviderName): AiProviderName[] {
+  const first = preferred ?? getRuntimePrimaryProvider();
+  const candidates: AiProviderName[] = first === "nvidia" ? ["nvidia", "gemini"] : ["gemini", "nvidia"];
+  return candidates.filter((provider) =>
+    provider === "gemini" ? Boolean(env.GEMINI_API_KEY?.trim()) : Boolean(env.NVIDIA_API_KEY?.trim()),
+  );
+}
+
+function stripJsonFences(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("```")) {
+    return trimmed.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
+  }
+  return trimmed;
+}
+
+async function callNvidiaChat(body: Record<string, unknown>): Promise<any> {
+  if (!env.NVIDIA_API_KEY) {
+    throw new Error("NVIDIA_API_KEY is not configured");
+  }
+  const baseUrl = env.NVIDIA_BASE_URL.replace(/\/+$/, "");
+  const response = await fetch(`${baseUrl}/chat/completions`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${env.NVIDIA_API_KEY}`,
+    },
+    body: JSON.stringify(body),
+  });
+
+  if (!response.ok) {
+    const errText = await response.text().catch(() => "");
+    throw new Error(`NVIDIA API ${response.status}: ${errText.slice(0, 300) || response.statusText}`);
+  }
+  return response.json();
+}
+
+function parseToolArguments(raw: unknown): Record<string, unknown> {
+  if (raw && typeof raw === "object") return raw as Record<string, unknown>;
+  if (typeof raw !== "string") return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed as Record<string, unknown> : {};
+  } catch {
+    return {};
+  }
+}
+
+function parseNvidiaToolCalls(message: any): ChatToolCall[] {
+  const calls = Array.isArray(message?.tool_calls)
+    ? message.tool_calls
+    : message?.function_call
+      ? [{ function: message.function_call }]
+      : [];
+  const parsed: ChatToolCall[] = [];
+  for (const call of calls) {
+    const functionData = call?.function ?? call;
+    const name = functionData?.name;
+    if (typeof name === "string" && name) parsed.push({ name, args: parseToolArguments(functionData.arguments ?? functionData.args) });
+  }
+
+  // Some NVIDIA-compatible models emit the tool call as text instead of using
+  // the OpenAI tool_calls field. Recover the common <tool_call>{...}</tool_call>
+  // and plain JSON forms so UI actions are not lost.
+  const content = typeof message?.content === "string" ? message.content : "";
+  const taggedCandidates: string[] = [];
+  for (const match of content.matchAll(/<tool_call>\s*([\s\S]*?)\s*<\/tool_call>/gi)) taggedCandidates.push(match[1]);
+  const candidates = [...taggedCandidates, ...(content.trim().startsWith("{") ? [content.trim()] : [])];
+  for (const candidate of candidates) {
+    try {
+      const parsedCall = JSON.parse(candidate) as any;
+      const functionData = parsedCall.function ?? parsedCall;
+      const name = parsedCall.name ?? functionData.name ?? parsedCall.tool;
+      const args = parsedCall.arguments ?? parsedCall.args ?? functionData.arguments ?? functionData.args;
+      if (typeof name === "string" && name) parsed.push({ name, args: parseToolArguments(args) });
+    } catch {
+      // Leave normal spoken text untouched when it is not valid tool JSON.
+    }
+  }
+  return parsed.filter((call, index, all) => all.findIndex((item) => item.name === call.name && JSON.stringify(item.args) === JSON.stringify(call.args)) === index);
+}
+
+export async function generateStructuredJson<T>(options: {
+  prompt: string;
+  schemaName: string;
+  jsonSchema: Record<string, unknown>;
+  zodSchema: z.ZodType<T>;
+  temperature?: number;
+}): Promise<{ data: T; provider: AiProviderName }> {
+  const providers = getProviderOrder();
+  if (providers.length === 0) {
+    throw new Error("No AI provider API key is configured (set GEMINI_API_KEY or NVIDIA_API_KEY)");
+  }
+
+  const errors: string[] = [];
+  const temperature = options.temperature ?? 0.2;
+
+  for (const provider of providers) {
+    try {
+      if (provider === "gemini") {
+        if (!geminiClient) throw new Error("Gemini client not initialized");
+        const response = await geminiClient.models.generateContent({
+          model: env.GEMINI_TEXT_MODEL,
+          contents: options.prompt,
+          config: {
+            responseMimeType: "application/json",
+            responseJsonSchema: options.jsonSchema,
+            temperature,
+          },
+        });
+        if (!response.text) throw new Error("Gemini returned an empty response");
+        const parsed = options.zodSchema.parse(JSON.parse(stripJsonFences(response.text)));
+        return { data: parsed, provider: "gemini" };
+      }
+
+      // NVIDIA NIM (OpenAI-compatible): try strict json_schema first, then fallback to json_object.
+      let payload: any;
+      try {
+        payload = await callNvidiaChat({
+          model: env.NVIDIA_TEXT_MODEL,
+          messages: [
+            { role: "system", content: "Return strictly valid JSON matching the requested schema. Do not include markdown or extra text." },
+            { role: "user", content: options.prompt },
+          ],
+          temperature,
+          response_format: {
+            type: "json_schema",
+            json_schema: { name: options.schemaName, schema: options.jsonSchema },
+          },
+        });
+      } catch (schemaError) {
+        console.warn("[AI] NVIDIA json_schema failed, retrying with json_object:", schemaError instanceof Error ? schemaError.message : schemaError);
+        payload = await callNvidiaChat({
+          model: env.NVIDIA_TEXT_MODEL,
+          messages: [
+            { role: "system", content: `Return strictly valid JSON only matching this schema: ${JSON.stringify(options.jsonSchema)}` },
+            { role: "user", content: options.prompt },
+          ],
+          temperature,
+          response_format: { type: "json_object" },
+        });
+      }
+
+      const content = payload?.choices?.[0]?.message?.content;
+      if (typeof content !== "string" || !content.trim()) {
+        throw new Error("NVIDIA returned an empty response");
+      }
+      const parsed = options.zodSchema.parse(JSON.parse(stripJsonFences(content)));
+      return { data: parsed, provider: "nvidia" };
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      errors.push(`${provider}: ${msg}`);
+      console.warn(`[AI Failover] ${provider} failed for ${options.schemaName}, trying fallback if available:`, msg);
+    }
+  }
+
+  throw new Error(`All AI providers failed (${errors.join(" | ")})`);
+}
+
+const NON_ENGLISH_SCRIPT_RE = /[\u0600-\u06FF\u0900-\u0DFF\u4E00-\u9FFF\u3040-\u30FF\uAC00-\uD7AF]/;
+
+/**
+ * Ensures ASR/transcript fragments are always English Latin text.
+ * Zero-cost fast path when text already contains only English/Latin characters.
+ */
+export async function normalizeToEnglish(text: string): Promise<string> {
+  if (!text || !NON_ENGLISH_SCRIPT_RE.test(text)) return text;
+
+  const leadingSpace = new RegExp("^\\s*").exec(text)?.[0] ?? "";
+  const trailingSpace = /\s*$/.exec(text)?.[0] ?? "";
+  const prompt = `Convert or translate this spoken-audio transcript fragment into natural English (Latin alphabet only). Keep it concise and preserve the speaker's intended English words if it was phonetic Indian-English (for example "गुड मॉर्निंग भारत" -> "Good morning Bharath"). Return ONLY the English text:\n${text.trim()}`;
+
+  for (const provider of getProviderOrder()) {
+    try {
+      if (provider === "gemini" && geminiClient) {
+        const res = await geminiClient.models.generateContent({
+          model: env.GEMINI_TEXT_MODEL,
+          contents: prompt,
+          config: { temperature: 0 },
+        });
+        const out = res.text?.trim();
+        if (out) return `${leadingSpace}${out}${trailingSpace}`;
+      } else if (provider === "nvidia" && env.NVIDIA_API_KEY) {
+        const payload = await callNvidiaChat({
+          model: env.NVIDIA_TEXT_MODEL,
+          messages: [{ role: "user", content: prompt }],
+          temperature: 0,
+          max_tokens: 120,
+        });
+        const out = payload?.choices?.[0]?.message?.content?.trim();
+        if (out) return `${leadingSpace}${out}${trailingSpace}`;
+      }
+    } catch (err) {
+      console.warn(`[normalizeToEnglish] ${provider} failed:`, err instanceof Error ? err.message : err);
+    }
+  }
+  return text.replace(NON_ENGLISH_SCRIPT_RE, "").trim() ? `${leadingSpace}${text.replace(NON_ENGLISH_SCRIPT_RE, "").trim()}${trailingSpace}` : " ";
+}
+
+export async function generateChatReply(options: {
+  systemInstruction: string;
+  history: ChatTurnMessage[];
+  tools?: FunctionDeclaration[];
+  preferredProvider?: AiProviderName;
+}): Promise<ChatReplyResult> {
+  const providers = getProviderOrder(options.preferredProvider);
+  if (providers.length === 0) {
+    throw new Error("No AI provider API key is configured");
+  }
+
+  const errors: string[] = [];
+
+  for (const provider of providers) {
+    try {
+      if (provider === "nvidia") {
+        const messages = [
+          {
+            role: "system",
+            content: `${options.systemInstruction}\n\nIMPORTANT: Keep your spoken response natural, warm, and concise (2-4 short sentences) without markdown formatting or bullet symbols so it reads clearly aloud. When the student asks for a coding problem or coding task, you MUST call show_code_problem with title, description, language, and starter_code. Do not merely say that you provided the code; use the tool so it appears in the student's editor.`,
+          },
+          ...options.history.slice(-20).map((turn) => ({
+            role: turn.role,
+            content: turn.text,
+          })),
+        ];
+
+        const openAiTools = options.tools?.map((tool) => ({
+          type: "function",
+          function: {
+            name: tool.name,
+            description: tool.description ?? "",
+            parameters: tool.parameters ?? { type: "object", properties: {} },
+          },
+        }));
+
+        const payload = await callNvidiaChat({
+          model: env.NVIDIA_TEXT_MODEL,
+          messages,
+          temperature: 0.6,
+          ...(openAiTools?.length ? { tools: openAiTools, tool_choice: "auto" } : {}),
+        });
+
+        const choice = payload?.choices?.[0]?.message;
+        const toolCalls = parseNvidiaToolCalls(choice);
+
+        const rawText = typeof choice?.content === "string" ? choice.content.trim() : "";
+        const isToolPayloadText = /<tool_call>/i.test(rawText) || (rawText.startsWith("{") && toolCalls.length > 0);
+        let text = isToolPayloadText ? "" : rawText;
+        if (!text && toolCalls.length > 0) {
+          text = "Got it — let's continue with that.";
+        }
+        if (!text) throw new Error("NVIDIA returned an empty chat reply");
+        return { provider: "nvidia", text, toolCalls };
+      }
+
+      if (!geminiClient) throw new Error("Gemini client not initialized");
+      const contents = options.history.slice(-20).map((turn) => ({
+        role: turn.role === "assistant" ? "model" : "user",
+        parts: [{ text: turn.text }],
+      }));
+      const response = await geminiClient.models.generateContent({
+        model: env.GEMINI_TEXT_MODEL,
+        contents,
+        config: {
+          systemInstruction: `${options.systemInstruction}\n\nKeep your reply conversational and concise (2-4 short sentences) without markdown formatting.`,
+          temperature: 0.6,
+          ...(options.tools?.length ? { tools: [{ functionDeclarations: options.tools }] } : {}),
+        },
+      });
+
+      const toolCalls: ChatToolCall[] = (response.functionCalls ?? [])
+        .filter((call) => Boolean(call.name))
+        .map((call) => ({
+          name: call.name!,
+          args: (call.args ?? {}) as Record<string, unknown>,
+        }));
+      const text = response.text?.trim() || (toolCalls.length > 0 ? "Got it — let's continue with that." : "");
+      if (!text) throw new Error("Gemini returned an empty chat reply");
+      return { provider: "gemini", text, toolCalls };
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      errors.push(`${provider}: ${msg}`);
+      console.warn(`[AI Chat Failover] ${provider} failed, trying fallback if available:`, msg);
+    }
+  }
+
+  throw new Error(`All AI providers failed (${errors.join(" | ")})`);
+}
+
+const NON_ENGLISH_SCRIPT_RE_DUPLICATE = /[\u0600-\u06FF\u0900-\u0DFF\u4E00-\u9FFF\u3040-\u30FF\uAC00-\uD7AF]/;
+async function normalizeToEnglishDuplicate(text: string): Promise<string> {
+  if (!text || !NON_ENGLISH_SCRIPT_RE.test(text)) return text;
+
+  const leadingSpace = new RegExp("^\\s*").exec(text)?.[0] ?? "";
+  const trailingSpace = /\s*$/.exec(text)?.[0] ?? "";
+  const prompt = `Convert or translate this spoken-audio transcript fragment into natural English (Latin alphabet only). Keep it concise and preserve the speaker's intended English words if it was phonetic Indian-English (for example "गुड मॉर्निंग भारत" -> "Good morning Bharath"). Return ONLY the English text:\n${text.trim()}`;
+
+  for (const provider of getProviderOrder()) {
+    try {
+      if (provider === "gemini" && geminiClient) {
+        const res = await geminiClient.models.generateContent({
+          model: env.GEMINI_TEXT_MODEL,
+          contents: prompt,
+          config: { temperature: 0 },
+        });
+        const out = res.text?.trim();
+        if (out) return `${leadingSpace}${out}${trailingSpace}`;
+      } else if (provider === "nvidia" && env.NVIDIA_API_KEY) {
+        const payload = await callNvidiaChat({
+          model: env.NVIDIA_TEXT_MODEL,
+          messages: [{ role: "user", content: prompt }],
+          temperature: 0,
+          max_tokens: 120,
+        });
+        const out = payload?.choices?.[0]?.message?.content?.trim();
+        if (out) return `${leadingSpace}${out}${trailingSpace}`;
+      }
+    } catch (err) {
+      console.warn(`[normalizeToEnglish] ${provider} failed:`, err instanceof Error ? err.message : err);
+    }
+  }
+  return text.replace(NON_ENGLISH_SCRIPT_RE, "").trim() ? `${leadingSpace}${text.replace(NON_ENGLISH_SCRIPT_RE, "").trim()}${trailingSpace}` : " ";
+}

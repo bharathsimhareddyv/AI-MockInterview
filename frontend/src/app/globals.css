@@ -1,6 +1,6 @@
 /**
  * @file frontend/src/app/globals.css
- * Base Tailwind directives + global CSS custom properties.
+ * Base Tailwind directives + warm earth-tone design tokens (#AB8A73, #ABA673, #94AB73).
  */
 
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap');
@@ -10,17 +10,36 @@
 @tailwind utilities;
 
 :root {
-  --bg-primary: #05080f;
-  --bg-secondary: #0a1020;
-  --bg-card: rgba(15, 26, 53, 0.6);
-  --accent-violet: #8b5cf6;
-  --accent-cyan: #22d3ee;
-  --text-primary: #f1f5f9;
-  --text-secondary: #94a3b8;
-  --border-glass: rgba(255, 255, 255, 0.08);
+  --bg-primary: #141210;
+  --bg-secondary: #1b1815;
+  --bg-card: rgba(31, 27, 23, 0.86);
+  --accent-terracotta: #AB8A73;
+  --accent-sand: #ABA673;
+  --accent-sage: #94AB73;
+  --text-primary: #f5efea;
+  --text-secondary: #bdb2a6;
+  --border-glass: rgba(171, 138, 115, 0.24);
 }
 
 @layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(171, 138, 115, 0.45) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  *::-webkit-scrollbar-thumb {
+    background: rgba(171, 138, 115, 0.4);
+    border-radius: 9999px;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background: rgba(171, 166, 115, 0.7);
+  }
   html { @apply scroll-smooth; }
   body {
     background-color: var(--bg-primary);
@@ -33,51 +52,59 @@
 }
 
 @layer components {
-  /* Glass card */
   .glass-card {
     background: var(--bg-card);
     border: 1px solid var(--border-glass);
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
     @apply rounded-2xl;
   }
 
-  /* Primary gradient button */
   .btn-primary {
-    background: linear-gradient(135deg, #7c3aed, #06b6d4);
-    @apply text-white font-semibold px-6 py-3 rounded-xl
-           transition-all duration-200 hover:opacity-90 active:scale-95
-           focus:outline-none focus:ring-2 focus:ring-violet-500 focus:ring-offset-2
-           focus:ring-offset-navy-900 disabled:opacity-50 disabled:cursor-not-allowed;
+    background: linear-gradient(135deg, #AB8A73, #ABA673);
+    color: #161310;
+    @apply font-semibold px-5 py-2.5 rounded-xl
+           transition-all duration-200 hover:brightness-105 active:scale-95
+           focus:outline-none focus:ring-2 focus:ring-[#AB8A73] focus:ring-offset-2
+           focus:ring-offset-[#141210] disabled:opacity-50 disabled:cursor-not-allowed;
   }
 
-  /* Ghost / outline button */
   .btn-ghost {
-    @apply border border-white/10 text-slate-300 font-medium px-6 py-3 rounded-xl
-           transition-all duration-200 hover:bg-white/5 active:scale-95
-           focus:outline-none focus:ring-2 focus:ring-white/20
+    border: 1px solid rgba(171, 138, 115, 0.28);
+    color: #e6ddd4;
+    @apply font-medium px-5 py-2.5 rounded-xl
+           transition-all duration-200 hover:bg-[#AB8A73]/15 active:scale-95
+           focus:outline-none focus:ring-2 focus:ring-[#ABA673]/40
            disabled:opacity-50 disabled:cursor-not-allowed;
   }
 
-  /* Form input */
   .input-field {
-    @apply w-full rounded-xl border border-white/10 bg-navy-800/60 px-4 py-2.5 text-sm
-           text-slate-100 placeholder:text-slate-500
-           focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-violet-500
+    background-color: #1a1714;
+    border: 1px solid rgba(171, 138, 115, 0.28);
+    color: #f5efea;
+    @apply w-full rounded-xl px-4 py-2.5 text-sm placeholder:text-[#8f8479]
+           focus:outline-none focus:ring-2 focus:ring-[#AB8A73] focus:border-[#AB8A73]
            transition-colors;
   }
 
-  /* Live badge */
+  .label {
+    color: #d6cabf;
+    @apply text-sm font-medium;
+  }
+
   .badge-live {
+    background: rgba(148, 171, 115, 0.16);
+    color: #b7cc98;
+    border: 1px solid rgba(148, 171, 115, 0.35);
     @apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full
-           text-xs font-semibold uppercase tracking-widest
-           bg-red-500/10 text-red-400 border border-red-500/20;
+           text-xs font-semibold uppercase tracking-widest;
   }
 }
 
 @layer utilities {
   .text-gradient {
-    background: linear-gradient(135deg, #a78bfa, #22d3ee);
+    background: linear-gradient(135deg, #AB8A73, #ABA673, #94AB73);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;

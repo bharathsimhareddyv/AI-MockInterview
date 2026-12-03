@@ -5,18 +5,43 @@
 
 "use client";
 
-import { useState, FormEvent } from "react";
+import { useState, FormEvent, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+
+declare global {
+  interface Window { google?: { accounts: { id: { initialize: (config: { client_id: string; callback: (response: { credential: string }) => void }) => void; renderButton: (element: HTMLElement, options: Record<string, unknown>) => void } } } }
+}
 
 export default function LoginPage() {
   const router = useRouter();
   const { login } = useAuth();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const googleButtonRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!GOOGLE_CLIENT_ID || !googleButtonRef.current) return;
+    const render = () => {
+      if (!window.google || !googleButtonRef.current) return;
+      window.google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: async ({ credential }) => {
+        setLoading(true); setError("");
+        try {
+          const response = await fetch(`${API}/api/auth/google`, { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "include", body: JSON.stringify({ idToken: credential }) });
+          const data = await response.json() as { accessToken?: string; user?: { id: string; name: string; email: string; role: "student" | "admin"; avatarUrl?: string }; error?: string };
+          if (!response.ok || !data.accessToken || !data.user) throw new Error(data.error ?? "Google sign-in failed");
+          login(data.accessToken, data.user); router.push(data.user.role === "admin" ? "/admin" : "/dashboard");
+        } catch (googleError) { setError(googleError instanceof Error ? googleError.message : "Google sign-in failed"); } finally { setLoading(false); }
+      } });
+      window.google.accounts.id.renderButton(googleButtonRef.current, { theme: "filled_black", size: "large", width: 320 });
+    };
+    if (window.google) { render(); return; }
+    const script = document.createElement("script"); script.src = "https://accounts.google.com/gsi/client"; script.async = true; script.onload = render; document.head.appendChild(script);
+  }, [login, router]);
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -119,7 +144,7 @@ export default function LoginPage() {
           </button>
         </form>
 
-        {/* Google sign-in stub */}
+        {GOOGLE_CLIENT_ID ? <div ref={googleButtonRef} className="mt-4 flex justify-center" /> : null}
         <div className="mt-4 flex items-center gap-3">
           <hr className="flex-1 border-white/10" />
           <span className="text-xs text-slate-500">or</span>
@@ -128,7 +153,7 @@ export default function LoginPage() {
         <button
           type="button"
           className="btn-ghost w-full mt-4 flex items-center justify-center gap-2 text-sm"
-          onClick={() => alert("Google sign-in – coming in Module 3 OAuth integration")}
+          onClick={() => setError(GOOGLE_CLIENT_ID ? "Use the Google button above to continue." : "Google sign-in is not configured for this environment.")}
         >
           <svg className="h-4 w-4" viewBox="0 0 24 24">
             <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>

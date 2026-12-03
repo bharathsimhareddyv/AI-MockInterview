@@ -10,6 +10,7 @@ import { useState, FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PasswordStrength } from "@/components/auth/PasswordStrength";
+import { useAuth } from "@/contexts/AuthContext";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 
@@ -24,9 +25,9 @@ interface FieldErrors {
 
 export default function RegisterPage() {
   const router = useRouter();
+  const { login } = useAuth();
   const [errors, setErrors] = useState<FieldErrors>({});
   const [loading, setLoading] = useState(false);
-  const [success, setSuccess] = useState(false);
   const [password, setPassword] = useState("");
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
@@ -51,36 +52,26 @@ export default function RegisterPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      const data = await res.json() as { errors?: FieldErrors; error?: string; message?: string };
+      const data = await res.json() as {
+        accessToken?: string;
+        user?: { id: string; name: string; email: string; role: "student" | "admin"; avatarUrl?: string };
+        errors?: FieldErrors;
+        error?: string;
+      };
 
       if (!res.ok) {
         setErrors(data.errors ?? { _form: data.error ?? "Registration failed" });
+      } else if (data.accessToken && data.user) {
+        login(data.accessToken, data.user);
+        router.push(data.user.role === "admin" ? "/admin" : "/dashboard");
       } else {
-        setSuccess(true);
+        setErrors({ _form: "Registration succeeded, but automatic login could not be started." });
       }
     } catch {
       setErrors({ _form: "Network error. Please try again." });
     } finally {
       setLoading(false);
     }
-  }
-
-  if (success) {
-    return (
-      <main className="flex min-h-screen items-center justify-center px-4">
-        <div className="glass-card max-w-md w-full p-8 text-center animate-fade-in-up">
-          <div className="text-5xl mb-4">📧</div>
-          <h1 className="text-2xl font-bold mb-2">Check your email</h1>
-          <p className="text-slate-400 text-sm mb-6">
-            We&apos;ve sent a verification link to your email address.
-            Click it to activate your account.
-          </p>
-          <Link href="/auth/login" className="btn-ghost text-sm">
-            Back to Sign in
-          </Link>
-        </div>
-      </main>
-    );
   }
 
   return (

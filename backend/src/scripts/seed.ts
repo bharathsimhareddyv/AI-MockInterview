@@ -13,7 +13,6 @@ import "dotenv/config";
 import bcrypt from "bcryptjs";
 import { connectDb, disconnectDb } from "../lib/db";
 import { Technology, User } from "../models";
-import { env } from "../lib/env";
 
 // ─── Default technology catalogue ────────────────────────────────────────────
 
@@ -66,10 +65,17 @@ async function seed(): Promise<void> {
     );
   } else {
     const existing = await User.findOne({ email: adminEmail.toLowerCase() });
+    const passwordHash = await bcrypt.hash(adminPassword, 12);
     if (existing) {
-      console.log(`   ℹ️  Admin user already exists: ${adminEmail}`);
+      await User.findByIdAndUpdate(existing._id, {
+        name: "Bharath Admin",
+        passwordHash,
+        role: "admin",
+        emailVerified: true,
+        consentAcceptedAt: new Date(),
+      });
+      console.log(`   Admin credentials synchronized: ${adminEmail}`);
     } else {
-      const passwordHash = await bcrypt.hash(adminPassword, 12);
       await User.create({
         name: "Bharath Admin",
         email: adminEmail.toLowerCase(),

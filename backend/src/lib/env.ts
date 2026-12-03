@@ -19,10 +19,16 @@ const envSchema = z.object({
   JWT_REFRESH_SECRET: z.string().min(32, "JWT_REFRESH_SECRET must be ≥32 chars"),
   JWT_REFRESH_EXPIRES_IN: z.string().default("7d"),
 
-  // ─── Gemini ─────────────────────────────────────────────────────────────────
-  GEMINI_API_KEY: z.string().min(1, "GEMINI_API_KEY is required"),
+  // ─── AI Providers (Gemini + NVIDIA NIM failover) ────────────────────────────
+  AI_PRIMARY_PROVIDER: z.enum(["gemini", "nvidia"]).default("gemini"),
+  GEMINI_API_KEY: z.string().optional(),
   GEMINI_TEXT_MODEL: z.string().default("gemini-2.5-flash"),
-  GEMINI_LIVE_MODEL: z.string().default("gemini-live-2.5-flash-preview"),
+  // Native Audio Live API model. Keep the fallback aligned with backend/.env
+  // so a missing local override does not select the retired model name.
+  GEMINI_LIVE_MODEL: z.string().default("gemini-2.5-flash-native-audio-preview-12-2025"),
+  NVIDIA_API_KEY: z.string().optional(),
+  NVIDIA_BASE_URL: z.string().default("https://integrate.api.nvidia.com/v1"),
+  NVIDIA_TEXT_MODEL: z.string().default("nvidia/nemotron-3.5-bolt-e4b"),
 
   // ─── Cloudinary ─────────────────────────────────────────────────────────────
   CLOUDINARY_CLOUD_NAME: z.string().min(1, "CLOUDINARY_CLOUD_NAME is required"),
@@ -32,8 +38,10 @@ const envSchema = z.object({
   // ─── SMTP (Nodemailer) ──────────────────────────────────────────────────────
   SMTP_HOST: z.string().default("smtp.gmail.com"),
   SMTP_PORT: z.coerce.number().default(587),
-  SMTP_USER: z.string().min(1, "SMTP_USER is required"),
-  SMTP_PASS: z.string().min(1, "SMTP_PASS is required"),
+  // SMTP is not needed in development because mailer.ts uses JSON transport.
+  // Production validation below still requires both credentials.
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
   SMTP_FROM: z.string().default("Bharath AI Interview <noreply@ai-interview.dev>"),
 
   // ─── Google OAuth ───────────────────────────────────────────────────────────
@@ -50,6 +58,24 @@ const envSchema = z.object({
     .string()
     .default("http://localhost:3000")
     .transform((s) => s.split(",").map((o) => o.trim())),
+  TRANSCRIPT_RETENTION_DAYS: z.coerce.number().int().min(1).default(90),
+  RECORDING_RETENTION_DAYS: z.coerce.number().int().min(1).default(30),
+}).superRefine((values, ctx) => {
+  if (!values.GEMINI_API_KEY && !values.NVIDIA_API_KEY) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["GEMINI_API_KEY"],
+      message: "At least one of GEMINI_API_KEY or NVIDIA_API_KEY is required",
+    });
+  }
+  if (values.NODE_ENV === "production") {
+    if (!values.SMTP_USER) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["SMTP_USER"], message: "SMTP_USER is required in production" });
+    }
+    if (!values.SMTP_PASS) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["SMTP_PASS"], message: "SMTP_PASS is required in production" });
+    }
+  }
 });
 
 const parsed = envSchema.safeParse(process.env);

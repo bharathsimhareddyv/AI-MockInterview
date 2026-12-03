@@ -45,19 +45,6 @@ export async function sendMail(opts: SendMailOptions): Promise<void> {
 
 // ─── Email templates ─────────────────────────────────────────────────────────
 
-export function verifyEmailTemplate(name: string, link: string): string {
-  return `
-    <h2>Hi ${name}, verify your email</h2>
-    <p>Click the button below to verify your email address.
-       This link expires in 24 hours.</p>
-    <a href="${link}" style="background:#7c3aed;color:#fff;padding:12px 24px;
-       border-radius:8px;text-decoration:none;display:inline-block">
-      Verify Email
-    </a>
-    <p style="color:#888;font-size:12px">If you did not create an account, ignore this email.</p>
-  `;
-}
-
 export function resetPasswordTemplate(name: string, link: string): string {
   return `
     <h2>Hi ${name}, reset your password</h2>

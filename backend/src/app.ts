@@ -13,6 +13,12 @@ import { sanitizeMiddleware } from "./lib/sanitize";
 import { errorHandler } from "./middleware/errorHandler";
 import { healthRouter } from "./routes/health";
 import { authRouter } from "./routes/auth";
+import { profileRouter } from "./routes/profile";
+import { uploadsRouter } from "./routes/uploads";
+import { interviewsRouter } from "./routes/interviews";
+import { reportsRouter } from "./routes/reports";
+import { adminRouter } from "./routes/admin";
+import { csrfProtection } from "./middleware/csrf";
 
 export function createApp() {
   const app = express();
@@ -45,17 +51,16 @@ export function createApp() {
 
   // ─── NoSQL injection sanitization ────────────────────────────────────────
   app.use(sanitizeMiddleware as (req: Request, res: Response, next: NextFunction) => void);
+  app.use(csrfProtection);
 
   // ─── Routes ─────────────────────────────────────────────────────────────
   app.use("/health", healthRouter);
   app.use("/api/auth", authRouter);
-
-  // Placeholder mounts – filled in as modules are built
-  // app.use("/api/users",     userRouter);
-  // app.use("/api/interviews", interviewRouter);
-  // app.use("/api/reports",   reportRouter);
-  // app.use("/api/uploads",   uploadRouter);
-  // app.use("/api/admin",     adminRouter);
+  app.use("/api", profileRouter);
+  app.use("/api/uploads", uploadsRouter);
+  app.use("/api/interviews", interviewsRouter);
+  app.use("/api/reports", reportsRouter);
+  app.use("/api/admin", adminRouter);
 
   // ─── 404 ────────────────────────────────────────────────────────────────
   app.use((_req: Request, res: Response) => {

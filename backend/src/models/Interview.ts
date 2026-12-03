@@ -5,7 +5,7 @@
 
 import mongoose, { Document, Model, Schema } from "mongoose";
 
-export type InterviewMode = "interview" | "mentor_class" | "mixed";
+export type InterviewMode = "interview" | "mentor_class" | "mixed" | "communication";
 export type InterviewDifficulty = "beginner" | "intermediate" | "advanced";
 export type InterviewStatus =
   | "scheduled"
@@ -52,7 +52,7 @@ const InterviewSchema = new Schema<IInterview>(
     userId: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
     mode: {
       type: String,
-      enum: ["interview", "mentor_class", "mixed"],
+      enum: ["interview", "mentor_class", "mixed", "communication"],
       required: true,
     },
     difficulty: {

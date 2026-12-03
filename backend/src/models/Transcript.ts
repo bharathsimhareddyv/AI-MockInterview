@@ -14,6 +14,7 @@ export interface ITranscript extends Document {
   speaker: TranscriptSpeaker;
   text: string;
   at: Date;
+  expiresAt?: Date;
 }
 
 const TranscriptSchema = new Schema<ITranscript>(
@@ -27,12 +28,14 @@ const TranscriptSchema = new Schema<ITranscript>(
     speaker: { type: String, enum: ["bharath", "student"], required: true },
     text: { type: String, required: true },
     at: { type: Date, default: () => new Date() },
+    expiresAt: { type: Date },
   },
   { timestamps: false }
 );
 
 // Compound index for ordered retrieval and flush deduplication
 TranscriptSchema.index({ interviewId: 1, seq: 1 }, { unique: true });
+TranscriptSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0, sparse: true });
 
 export const Transcript: Model<ITranscript> =
   mongoose.models.Transcript ??

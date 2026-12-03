@@ -25,6 +25,7 @@ export interface IAsset extends Document {
   technology?: string;
   interviewId?: mongoose.Types.ObjectId;
   createdAt: Date;
+  expiresAt?: Date;
 }
 
 const AssetSchema = new Schema<IAsset>(
@@ -45,11 +46,13 @@ const AssetSchema = new Schema<IAsset>(
     bytes: { type: Number, default: 0 },
     technology: { type: String },
     interviewId: { type: Schema.Types.ObjectId, ref: "Interview" },
+    expiresAt: { type: Date },
   },
   { timestamps: { createdAt: true, updatedAt: false } }
 );
 
 AssetSchema.index({ ownerId: 1, kind: 1 });
+AssetSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0, sparse: true });
 
 export const Asset: Model<IAsset> =
   mongoose.models.Asset ?? mongoose.model<IAsset>("Asset", AssetSchema);

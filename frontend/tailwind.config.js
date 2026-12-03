@@ -7,49 +7,54 @@ module.exports = {
   ],
   theme: {
     extend: {
-      // ── Brand palette ───────────────────────────────────────────────
       colors: {
-        // Deep navy background (interview room feel)
         navy: {
-          950: "#05080f",
-          900: "#0a1020",
-          800: "#0f1a35",
-          700: "#182448",
+          950: "#141210",
+          900: "#1b1815",
+          800: "#24201b",
+          700: "#302a23",
         },
-        // Electric violet – AI accent
+        terracotta: "#AB8A73",
+        sand: "#ABA673",
+        sage: "#94AB73",
         violet: {
-          400: "#a78bfa",
-          500: "#8b5cf6",
-          600: "#7c3aed",
+          300: "#d4bfb0",
+          400: "#AB8A73",
+          500: "#AB8A73",
+          600: "#94735d",
         },
-        // Cyan glow – live / active states
         cyan: {
-          400: "#22d3ee",
-          500: "#06b6d4",
+          200: "#dce4cf",
+          300: "#b8c7a3",
+          400: "#94AB73",
+          500: "#94AB73",
         },
-        // Amber – warnings / scoring highlights
         amber: {
-          400: "#fbbf24",
-          500: "#f59e0b",
+          200: "#e6e2be",
+          300: "#d4cf9b",
+          400: "#ABA673",
+          500: "#ABA673",
+        },
+        emerald: {
+          300: "#c2d4a7",
+          400: "#94AB73",
+          500: "#94AB73",
         },
       },
-      // ── Custom gradients via bg-gradient-* ──────────────────────────
       backgroundImage: {
         "hero-gradient":
-          "radial-gradient(ellipse at 50% 0%, rgba(139,92,246,0.25) 0%, rgba(5,8,15,0) 70%)",
+          "radial-gradient(ellipse at 18% 0%, rgba(171,138,115,0.22) 0%, rgba(20,18,16,0) 58%), radial-gradient(ellipse at 85% 15%, rgba(148,171,115,0.16) 0%, rgba(20,18,16,0) 55%)",
         "card-glass":
-          "linear-gradient(135deg, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0.01) 100%)",
+          "linear-gradient(135deg, rgba(171,138,115,0.08) 0%, rgba(171,166,115,0.03) 100%)",
       },
-      // ── Fonts ────────────────────────────────────────────────────────
       fontFamily: {
         sans: ["Inter", "ui-sans-serif", "system-ui"],
         mono: ["JetBrains Mono", "ui-monospace", "SFMono-Regular"],
       },
-      // ── Animation ────────────────────────────────────────────────────
       keyframes: {
         "pulse-glow": {
-          "0%, 100%": { boxShadow: "0 0 12px rgba(139,92,246,0.4)" },
-          "50%": { boxShadow: "0 0 32px rgba(139,92,246,0.9)" },
+          "0%, 100%": { boxShadow: "0 0 12px rgba(171,138,115,0.35)" },
+          "50%": { boxShadow: "0 0 28px rgba(148,171,115,0.65)" },
         },
         "fade-in-up": {
           "0%": { opacity: "0", transform: "translateY(16px)" },
@@ -60,7 +65,6 @@ module.exports = {
         "pulse-glow": "pulse-glow 2s ease-in-out infinite",
         "fade-in-up": "fade-in-up 0.4s ease-out both",
       },
-      // ── Border radius ────────────────────────────────────────────────
       borderRadius: {
         "2xl": "1rem",
         "3xl": "1.5rem",

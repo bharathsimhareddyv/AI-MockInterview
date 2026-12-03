@@ -17,14 +17,19 @@ export interface JwtPayload {
 
 /** Sign a short-lived access token (15 minutes). */
 export function signAccessToken(payload: JwtPayload): string {
-  return jwt.sign(payload, env.JWT_SECRET, {
+  const claims = { sub: payload.sub, email: payload.email, role: payload.role };
+  return jwt.sign(claims, env.JWT_SECRET, {
     expiresIn: env.JWT_EXPIRES_IN as jwt.SignOptions["expiresIn"],
   });
 }
 
 /** Sign a long-lived refresh token (7 days). */
 export function signRefreshToken(payload: JwtPayload): string {
-  return jwt.sign(payload, env.JWT_REFRESH_SECRET, {
+  // Decoded JWTs contain exp/iat at runtime. Rebuild the claims so jsonwebtoken
+  // can always generate fresh timestamps without an exp collision. The random
+  // jti also guarantees two tokens issued in the same second remain unique.
+  const claims = { sub: payload.sub, email: payload.email, role: payload.role, jti: crypto.randomUUID() };
+  return jwt.sign(claims, env.JWT_REFRESH_SECRET, {
     expiresIn: env.JWT_REFRESH_EXPIRES_IN as jwt.SignOptions["expiresIn"],
   });
 }

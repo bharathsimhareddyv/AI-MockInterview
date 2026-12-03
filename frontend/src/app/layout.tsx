@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className="dark">
-      <body className="min-h-screen bg-navy-950 text-slate-100">
+      <body className="min-h-screen bg-[#141210] text-[#f5efea]">
         <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10 bg-hero-gradient" />
         <AuthProvider>{children}</AuthProvider>
       </body>

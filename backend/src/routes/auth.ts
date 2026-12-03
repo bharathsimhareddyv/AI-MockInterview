@@ -1,6 +1,6 @@
 /**
  * @file backend/src/routes/auth.ts
- * Auth routes: register, verify-email, login, refresh, logout,
+ * Auth routes: register, login, refresh, logout,
  * forgot-password, reset-password, /me.
  *
  * Security:
@@ -23,7 +23,7 @@ import {
   hashToken,
   generateSecureToken,
 } from "../lib/jwt";
-import { sendMail, verifyEmailTemplate, resetPasswordTemplate } from "../lib/mailer";
+import { sendMail, resetPasswordTemplate } from "../lib/mailer";
 import { sanitize } from "../lib/sanitize";
 import { env } from "../lib/env";
 import { authenticate } from "../middleware/auth";
@@ -32,11 +32,9 @@ export const authRouter = Router();
 
 // ─── Interfaces for temporary lean-query fields ───────────────────────────────
 
-interface UserWithVerifyToken {
+interface UserWithResetToken {
   _id: mongoose.Types.ObjectId;
   name: string;
-  emailVerifyToken?: string;
-  emailVerifyExpires?: Date;
   passwordResetToken?: string;
   passwordResetExpires?: Date;
 }
@@ -76,6 +74,7 @@ const LoginSchema = z.object({
 
 const ForgotSchema = z.object({ email: z.string().email().toLowerCase() });
 const ResetSchema = z.object({ token: z.string().min(1), password: z.string().min(8) });
+const GoogleSchema = z.object({ idToken: z.string().min(20) });
 
 // ─── Cookie helpers ──────────────────────────────────────────────────────────
 
@@ -110,50 +109,22 @@ authRouter.post("/register", authLimiter, async (req: Request, res: Response) =>
   }
 
   const passwordHash = await bcrypt.hash(password, 12);
-  const verifyToken = generateSecureToken();
-  const tokenHash = hashToken(verifyToken);
-
   const user = await User.create({
     name, email, passwordHash, phone, college,
-    consentAcceptedAt: new Date(), emailVerified: false,
+    consentAcceptedAt: new Date(), emailVerified: true,
   });
 
-  // Store temp fields via update (bypass strict schema)
-  await mongoose.connection.collection("users").updateOne(
-    { _id: user._id },
-    { $set: { emailVerifyToken: tokenHash, emailVerifyExpires: new Date(Date.now() + 86_400_000) } }
-  );
 
-  const verifyLink = `${env.WEB_ORIGIN}/auth/verify?token=${verifyToken}&email=${encodeURIComponent(email)}`;
-  if (env.NODE_ENV === "development") console.log(`\n📧 [DEV] Verify link: ${verifyLink}\n`);
+  const payload = { sub: String(user._id), email: user.email, role: user.role };
+  const accessToken = signAccessToken(payload);
+  const rawRefresh = signRefreshToken(payload);
+  await RefreshToken.create({ userId: user._id, tokenHash: hashToken(rawRefresh), expiresAt: new Date(Date.now() + 7 * 86_400_000) });
+  setRefreshCookie(res, rawRefresh, true);
 
-  await sendMail({ to: email, subject: "Verify your AI Interview account", html: verifyEmailTemplate(name, verifyLink) });
-
-  res.status(201).json({ message: "Account created. Check your email to verify.", userId: String(user._id) });
-});
-
-// ─── GET /api/auth/verify ────────────────────────────────────────────────────
-
-authRouter.get("/verify", async (req: Request, res: Response) => {
-  const { token, email } = req.query as { token?: string; email?: string };
-  if (!token || !email) { res.status(400).json({ error: "Missing token or email" }); return; }
-
-  const user = await mongoose.connection.collection("users")
-    .findOne({ email: email.toLowerCase() }) as UserWithVerifyToken | null;
-
-  if (!user || user.emailVerifyToken !== hashToken(token)) {
-    res.status(400).json({ error: "Invalid verification link" }); return;
-  }
-  if (!user.emailVerifyExpires || user.emailVerifyExpires < new Date()) {
-    res.status(400).json({ error: "Verification link has expired" }); return;
-  }
-
-  await mongoose.connection.collection("users").updateOne(
-    { _id: user._id },
-    { $set: { emailVerified: true }, $unset: { emailVerifyToken: "", emailVerifyExpires: "" } }
-  );
-
-  res.json({ message: "Email verified successfully. You can now log in." });
+  res.status(201).json({
+    accessToken,
+    user: { id: String(user._id), name: user.name, email: user.email, role: user.role, avatarUrl: user.avatarUrl },
+  });
 });
 
 // ─── POST /api/auth/login ────────────────────────────────────────────────────
@@ -169,10 +140,6 @@ authRouter.post("/login", authLimiter, async (req: Request, res: Response) => {
   if (!user?.passwordHash || !(await bcrypt.compare(password, user.passwordHash))) {
     res.status(401).json({ error: "Invalid email or password" }); return;
   }
-  if (!user.emailVerified) {
-    res.status(403).json({ error: "Please verify your email before logging in" }); return;
-  }
-
   const payload = { sub: String(user._id), email: user.email, role: user.role };
   const accessToken = signAccessToken(payload);
   const rawRefresh = signRefreshToken(payload);
@@ -184,6 +151,25 @@ authRouter.post("/login", authLimiter, async (req: Request, res: Response) => {
     accessToken,
     user: { id: String(user._id), name: user.name, email: user.email, role: user.role, avatarUrl: user.avatarUrl },
   });
+});
+
+authRouter.post("/google", authLimiter, async (req: Request, res: Response) => {
+  const parsed = GoogleSchema.safeParse(sanitize(req.body as unknown));
+  if (!parsed.success || !env.GOOGLE_CLIENT_ID) { res.status(400).json({ error: "Google sign-in is not configured" }); return; }
+  try {
+    const response = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(parsed.data.idToken)}`);
+    const profile = await response.json() as { aud?: string; sub?: string; email?: string; email_verified?: string; name?: string; picture?: string };
+    if (!response.ok || profile.aud !== env.GOOGLE_CLIENT_ID || !profile.sub || !profile.email || profile.email_verified !== "true") { res.status(401).json({ error: "Invalid Google identity token" }); return; }
+    let user = await User.findOne({ $or: [{ googleId: profile.sub }, { email: profile.email.toLowerCase() }] });
+    if (!user) user = await User.create({ name: profile.name ?? "Google student", email: profile.email.toLowerCase(), googleId: profile.sub, avatarUrl: profile.picture, emailVerified: true, consentAcceptedAt: new Date() });
+    else if (!user.googleId) await User.findByIdAndUpdate(user._id, { googleId: profile.sub, emailVerified: true, avatarUrl: profile.picture ?? user.avatarUrl });
+    const payload = { sub: String(user._id), email: user.email, role: user.role };
+    const accessToken = signAccessToken(payload);
+    const rawRefresh = signRefreshToken(payload);
+    await RefreshToken.create({ userId: user._id, tokenHash: hashToken(rawRefresh), expiresAt: new Date(Date.now() + 7 * 86_400_000) });
+    setRefreshCookie(res, rawRefresh, true);
+    res.json({ accessToken, user: { id: String(user._id), name: user.name, email: user.email, role: user.role, avatarUrl: user.avatarUrl } });
+  } catch { res.status(502).json({ error: "Could not verify Google sign-in" }); }
 });
 
 // ─── POST /api/auth/refresh ──────────────────────────────────────────────────
@@ -201,11 +187,14 @@ authRouter.post("/refresh", async (req: Request, res: Response) => {
 
   // Rotate
   await RefreshToken.findByIdAndUpdate(stored._id, { revokedAt: new Date() });
-  const newRefresh = signRefreshToken(payload);
+  // jwt.verify adds iat/exp to the decoded object. Rebuild the claims before
+  // signing so jsonwebtoken can generate fresh timestamps and expiration.
+  const claims = { sub: payload.sub, email: payload.email, role: payload.role };
+  const newRefresh = signRefreshToken(claims);
   await RefreshToken.create({ userId: stored.userId, tokenHash: hashToken(newRefresh), expiresAt: new Date(Date.now() + 7 * 86_400_000) });
   setRefreshCookie(res, newRefresh);
 
-  res.json({ accessToken: signAccessToken(payload) });
+  res.json({ accessToken: signAccessToken(claims) });
 });
 
 // ─── POST /api/auth/logout ───────────────────────────────────────────────────
@@ -252,7 +241,7 @@ authRouter.post("/reset-password", authLimiter, async (req: Request, res: Respon
   const { token, password } = parsed.data;
   const email = (req.query.email as string)?.toLowerCase();
   const user = await mongoose.connection.collection("users")
-    .findOne({ email }) as UserWithVerifyToken | null;
+    .findOne({ email }) as UserWithResetToken | null;
 
   if (!user || user.passwordResetToken !== hashToken(token)) {
     res.status(400).json({ error: "Invalid or expired reset link" }); return;
@@ -277,5 +266,15 @@ authRouter.get("/me", authenticate, async (req: Request, res: Response) => {
   const user = await User.findById(req.user!.sub)
     .select("name email role avatarUrl monthlyMinutesUsed monthlyMinutesQuota technologies emailVerified");
   if (!user) { res.status(404).json({ error: "User not found" }); return; }
-  res.json(user);
+  res.json({
+    id: String(user._id),
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    avatarUrl: user.avatarUrl,
+    monthlyMinutesUsed: user.monthlyMinutesUsed,
+    monthlyMinutesQuota: user.monthlyMinutesQuota,
+    technologies: user.technologies,
+    emailVerified: user.emailVerified,
+  });
 });

@@ -69,7 +69,7 @@ const UserSchema = new Schema<IUser>(
     passwordHash: { type: String, select: false }, // never returned by default
     googleId: { type: String, sparse: true, index: true },
     role: { type: String, enum: ["student", "admin"], default: "student" },
-    emailVerified: { type: Boolean, default: false },
+    emailVerified: { type: Boolean, default: true },
     phone: { type: String, trim: true },
     college: { type: String, trim: true },
     consentAcceptedAt: { type: Date },
@@ -90,10 +90,6 @@ const UserSchema = new Schema<IUser>(
     },
   }
 );
-
-// Unique email is enforced by the unique: true field option above.
-// Additional compound index for fast lookup by email + role.
-UserSchema.index({ email: 1 });
 
 export const User: Model<IUser> =
   mongoose.models.User ?? mongoose.model<IUser>("User", UserSchema);
