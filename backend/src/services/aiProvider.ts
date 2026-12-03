@@ -108,14 +108,14 @@ function parseNvidiaToolCalls(message: any): ChatToolCall[] {
   // and plain JSON forms so UI actions are not lost.
   const content = typeof message?.content === "string" ? message.content : "";
   const taggedCandidates: string[] = [];
-  for (const match of content.matchAll(/<tool_call>\s*([\s\S]*?)\s*<\/tool_call>/gi)) taggedCandidates.push(match[1]);
+  for (const match of content.matchAll(/(?:<tool_call>|<\|tool_call\|>|\[TOOL_CALL\])\s*([\s\S]*?)\s*(?:<\/tool_call>|<\|tool_call\|>|\[\/TOOL_CALL\])/gi)) taggedCandidates.push(match[1]);
   const candidates = [...taggedCandidates, ...(content.trim().startsWith("{") ? [content.trim()] : [])];
   for (const candidate of candidates) {
     try {
       const parsedCall = JSON.parse(candidate) as any;
       const functionData = parsedCall.function ?? parsedCall;
       const name = parsedCall.name ?? functionData.name ?? parsedCall.tool;
-      const args = parsedCall.arguments ?? parsedCall.args ?? functionData.arguments ?? functionData.args;
+      const args = parsedCall.arguments ?? parsedCall.args ?? parsedCall.parameters ?? functionData.arguments ?? functionData.args ?? functionData.parameters;
       if (typeof name === "string" && name) parsed.push({ name, args: parseToolArguments(args) });
     } catch {
       // Leave normal spoken text untouched when it is not valid tool JSON.
@@ -260,7 +260,7 @@ export async function generateChatReply(options: {
         const messages = [
           {
             role: "system",
-            content: `${options.systemInstruction}\n\nIMPORTANT: Keep your spoken response natural, warm, and concise (2-4 short sentences) without markdown formatting or bullet symbols so it reads clearly aloud. When the student asks for a coding problem or coding task, you MUST call show_code_problem with title, description, language, and starter_code. Do not merely say that you provided the code; use the tool so it appears in the student's editor.`,
+            content: `${options.systemInstruction}\n\nIMPORTANT: Keep your spoken response natural, warm, and concise (2-4 short sentences) without markdown formatting or bullet symbols so it reads clearly aloud. When the student asks for a coding problem or coding task, you MUST call show_code_problem with title, description, language, and starter_code. Do not merely say that you provided the code; use the tool so it appears in the student's editor. Whenever you give a key teaching point, correction, mistake-to-fix, or phrasing tip, you MUST call add_class_note with a concise note. Tool calls must use the exact names and JSON arguments from the tool definitions.`,
           },
           ...options.history.slice(-20).map((turn) => ({
             role: turn.role,

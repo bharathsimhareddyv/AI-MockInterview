@@ -56,8 +56,14 @@ interface WsClientContext {
 }
 
 const activeUsers = new Map<string, { ws: WebSocket; ctx: WsClientContext }>();
-const promptPath = path.join(__dirname, "../../prompts/bharath.md");
-const bharathPrompt = fs.existsSync(promptPath)
+const promptCandidates = [
+  path.join(__dirname, "../../prompts/bharath.md"),
+  path.join(__dirname, "../../../../backend/prompts/bharath.md"),
+  path.join(process.cwd(), "prompts/bharath.md"),
+  path.join(process.cwd(), "backend/prompts/bharath.md"),
+];
+const promptPath = promptCandidates.find((candidate) => fs.existsSync(candidate));
+const bharathPrompt = promptPath
   ? fs.readFileSync(promptPath, "utf8")
   : "You are Bharath, a warm AI-powered interview mentor. Ask one question at a time and give concise feedback.";
 

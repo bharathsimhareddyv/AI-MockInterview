@@ -289,12 +289,7 @@ function LiveInterview() {
           }
           if (role === "assistant") {
             if (interviewerModeRef.current === "female") nextSpeaker = 1;
-            else if (interviewerModeRef.current === "male") nextSpeaker = 0;
-            else if (current.length > 0) {
-              nextSpeaker = activeSpeakerRef.current === 0 ? 1 : 0;
-              activeSpeakerRef.current = nextSpeaker;
-              setActiveSpeaker(nextSpeaker);
-            }
+            else nextSpeaker = 0;
           }
           const speakerName = role === "assistant" ? (nextSpeaker === 1 ? "Bhargavi" : "Bharath") : undefined;
           return [...current, { role, speakerName, text: chunkText, at: Date.now() }];
@@ -321,18 +316,20 @@ function LiveInterview() {
       } else if (message.type === "UI_EVENT") {
         if (message.name === "show_code_problem") {
           const args = (message.args ?? {}) as Record<string, unknown>;
+          const starterCode = args.starter_code ?? args.starterCode ?? args.code ?? args.initial_code ?? "";
           setCodeProblem({
-            title: String(args.title ?? "Coding task"),
-            description: String(args.description ?? ""),
-            language: String(args.language ?? "text"),
-            starterCode: String(args.starter_code ?? args.starterCode ?? ""),
+            title: String(args.title ?? args.name ?? "Coding task"),
+            description: String(args.description ?? args.prompt ?? args.problem ?? ""),
+            language: String(args.language ?? args.lang ?? "text"),
+            starterCode: String(starterCode),
           });
-          setCode(String(args.starter_code ?? args.starterCode ?? ""));
+          setCode(String(starterCode));
           setRightTab("code");
         }
         if (message.name === "add_class_note") {
           const args = (message.args ?? {}) as Record<string, unknown>;
-          setNotes((current) => [...current, String(args.note ?? args.text ?? "")].filter(Boolean));
+          const note = args.note ?? args.text ?? args.content ?? args.message ?? args.tip;
+          setNotes((current) => [...current, String(note ?? "")].filter(Boolean));
         }
       } else if (message.type === "ERROR") {
         setNotice(String(message.message ?? "The interview could not start."));
