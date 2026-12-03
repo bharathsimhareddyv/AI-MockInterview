@@ -9,8 +9,9 @@ import { useState, FormEvent, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { PasswordStrength } from "@/components/auth/PasswordStrength";
+import { API_BASE_URL } from "@/lib/config";
 
-const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+const API = API_BASE_URL;
 
 function ResetContent() {
   const params = useSearchParams();

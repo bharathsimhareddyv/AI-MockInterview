@@ -4,7 +4,7 @@
  * All calls go through this module so the base URL is configured once.
  */
 
-const BASE_URL = "https://ai-mockinterview-nf0a.onrender.com";
+import { API_BASE_URL } from "./config";
 
 type FetchOptions = Omit<RequestInit, "body"> & {
   body?: unknown;
@@ -24,9 +24,10 @@ export async function apiFetch<T>(
     ...(rest.headers ?? {}),
   };
 
-  const res = await fetch(`${BASE_URL}${path}`, {
+  const res = await fetch(`${API_BASE_URL}${path}`, {
     ...rest,
     headers,
+    credentials: "include",
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
 
@@ -197,8 +198,9 @@ export async function downloadAdminReports(token: string, filters: { technology?
   const params = new URLSearchParams();
   if (filters.technology && filters.technology !== "all") params.set("technology", filters.technology);
   if (filters.mode && filters.mode !== "all") params.set("mode", filters.mode);
-  const res = await fetch(`${BASE_URL}/api/admin/reports/export${params.toString() ? `?${params}` : ""}`, {
+  const res = await fetch(`${API_BASE_URL}/api/admin/reports/export${params.toString() ? `?${params}` : ""}`, {
     headers: { Authorization: `Bearer ${token}` },
+    credentials: "include",
   });
   if (!res.ok) throw new Error("Could not export student reports");
   return res.blob();

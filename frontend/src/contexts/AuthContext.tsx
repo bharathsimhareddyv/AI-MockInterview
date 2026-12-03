@@ -15,6 +15,7 @@ import React, {
   useCallback,
   useRef,
 } from "react";
+import { API_BASE_URL } from "@/lib/config";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -51,7 +52,7 @@ interface AuthContextValue extends AuthState {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+const API = API_BASE_URL;
 
 // ─── Provider ─────────────────────────────────────────────────────────────────
 

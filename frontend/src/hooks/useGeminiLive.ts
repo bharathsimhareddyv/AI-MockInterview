@@ -15,7 +15,9 @@ export type LiveServerPayload = {
   [key: string]: unknown;
 };
 
-const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+import { API_BASE_URL } from "@/lib/config";
+
+const API = API_BASE_URL;
 const RECONNECT_BASE_MS = 1000;
 const RECONNECT_MAX_MS = 15000;
 const MAX_RECONNECT_ATTEMPTS = 8;

@@ -7,8 +7,9 @@
 
 import { useState, FormEvent } from "react";
 import Link from "next/link";
+import { API_BASE_URL } from "@/lib/config";
 
-const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+const API = API_BASE_URL;
 
 export default function ForgotPage() {
   const [loading, setLoading] = useState(false);
