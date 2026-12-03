@@ -11,7 +11,7 @@ export default function ProfilePage() {
 }
 
 function ProfileContent() {
-  const { user, accessToken, refreshToken } = useAuth();
+  const { user, accessToken, updateUser } = useAuth();
   const [catalogue, setCatalogue] = useState<TechnologyOption[]>([]);
   const [technologyId, setTechnologyId] = useState("");
   const [selfLevel, setSelfLevel] = useState<UserTechnology["selfLevel"]>("beginner");
@@ -32,8 +32,8 @@ function ProfileContent() {
     if (!accessToken) return;
     setBusy(true); setMessage(null); setError(null);
     try {
-      await updateProfileTechnologies(accessToken, technologies);
-      await refreshToken();
+      const result = await updateProfileTechnologies(accessToken, technologies);
+      updateUser({ technologies: result.user.technologies });
       setMessage("Technology preferences saved. They will be used in your next interview.");
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : "Could not save technology preferences.");
@@ -57,8 +57,8 @@ function ProfileContent() {
     if (!accessToken || !customName.trim()) return;
     setBusy(true); setMessage(null); setError(null);
     try {
-      await addCustomTechnology(accessToken, { name: customName.trim(), category: customCategory, selfLevel, goal: goal.trim() || undefined });
-      await refreshToken();
+      const result = await addCustomTechnology(accessToken, { name: customName.trim(), category: customCategory, selfLevel, goal: goal.trim() || undefined });
+      updateUser({ technologies: result.technologies });
       setCustomName(""); setGoal("");
       setMessage("Custom technology added to your profile and ready for interviews.");
     } catch (saveError) {
@@ -70,7 +70,11 @@ function ProfileContent() {
     const file = event.target.files?.[0];
     if (!file || !accessToken) return;
     setMessage(null); setError(null); setUploading(true);
-    try { await uploadProfilePhoto(accessToken, file); await refreshToken(); setMessage("Profile photo updated."); }
+    try {
+      const result = await uploadProfilePhoto(accessToken, file);
+      updateUser({ avatarUrl: result.asset.url });
+      setMessage("Profile photo updated.");
+    }
     catch (uploadError) { setError(uploadError instanceof Error ? uploadError.message : "Upload failed"); }
     finally { setUploading(false); event.target.value = ""; }
   }

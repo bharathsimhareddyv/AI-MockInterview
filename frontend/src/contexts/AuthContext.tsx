@@ -44,6 +44,7 @@ interface AuthState {
 
 interface AuthContextValue extends AuthState {
   login: (accessToken: string, user: AuthUser) => void;
+  updateUser: (patch: Partial<AuthUser>) => void;
   logout: () => Promise<void>;
   refreshToken: () => Promise<boolean>;
 }
@@ -127,6 +128,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [refreshToken]
   );
 
+  const updateUser = useCallback((patch: Partial<AuthUser>) => {
+    setState((current) => ({
+      ...current,
+      user: current.user ? { ...current.user, ...patch } : current.user,
+    }));
+  }, []);
+
   /** Logout: revoke refresh token on server, clear state. */
   const logout = useCallback(async () => {
     if (state.accessToken) {
@@ -149,7 +157,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <AuthContext.Provider value={{ ...state, login, logout, refreshToken }}>
+    <AuthContext.Provider value={{ ...state, login, updateUser, logout, refreshToken }}>
       {children}
     </AuthContext.Provider>
   );
