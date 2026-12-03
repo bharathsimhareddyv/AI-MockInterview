@@ -4,8 +4,7 @@
  * All calls go through this module so the base URL is configured once.
  */
 
-const BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+const BASE_URL = "https://ai-mockinterview-nf0a.onrender.com";
 
 type FetchOptions = Omit<RequestInit, "body"> & {
   body?: unknown;
