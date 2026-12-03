@@ -90,6 +90,40 @@ function parseToolArguments(raw: unknown): Record<string, unknown> {
   }
 }
 
+function cleanLooseToolValue(value: string): string {
+  return value
+    .replace(/<\|[^>]*\|>/g, "")
+    .replace(/^\s*[|:=-]+\s*/, "")
+    .replace(/[}\s]+$/, "")
+    .trim();
+}
+
+function parseLooseNvidiaToolCalls(content: string): ChatToolCall[] {
+  const calls: ChatToolCall[] = [];
+  const match = content.match(/\b(show_code_problem|add_class_note)\s*\{([\s\S]*?)\}/i);
+  if (!match) return calls;
+
+  const name = match[1];
+  const body = match[2];
+  if (name === "add_class_note") {
+    const note = cleanLooseToolValue(body.replace(/^\s*note\s*:\s*/i, ""));
+    if (note) calls.push({ name, args: { note } });
+    return calls;
+  }
+
+  const args: Record<string, unknown> = {};
+  const fields = /(?:^|\s)(title|description|language|starter_code|starterCode)\s*:\s*/gi;
+  const matches = [...body.matchAll(fields)];
+  for (let index = 0; index < matches.length; index += 1) {
+    const field = matches[index][1];
+    const start = (matches[index].index ?? 0) + matches[index][0].length;
+    const end = index + 1 < matches.length ? (matches[index + 1].index ?? body.length) : body.length;
+    args[field] = cleanLooseToolValue(body.slice(start, end));
+  }
+  if (Object.keys(args).length) calls.push({ name, args });
+  return calls;
+}
+
 function parseNvidiaToolCalls(message: any): ChatToolCall[] {
   const calls = Array.isArray(message?.tool_calls)
     ? message.tool_calls
@@ -121,6 +155,7 @@ function parseNvidiaToolCalls(message: any): ChatToolCall[] {
       // Leave normal spoken text untouched when it is not valid tool JSON.
     }
   }
+  parsed.push(...parseLooseNvidiaToolCalls(content));
   return parsed.filter((call, index, all) => all.findIndex((item) => item.name === call.name && JSON.stringify(item.args) === JSON.stringify(call.args)) === index);
 }
 
@@ -305,8 +340,10 @@ export async function generateChatReply(options: {
         const toolCalls = parseNvidiaToolCalls(choice);
 
         const rawText = typeof choice?.content === "string" ? choice.content.trim() : "";
-        const isToolPayloadText = /<tool_call>/i.test(rawText) || (rawText.startsWith("{") && toolCalls.length > 0);
-        let text = isToolPayloadText ? "" : rawText;
+        const looseToolPattern = /\b(?:show_code_problem|add_class_note)\s*\{[\s\S]*?\}/i;
+        const cleanedText = rawText.replace(looseToolPattern, "").replace(/<tool_call>[\s\S]*?<\/tool_call>/gi, "").trim();
+        const isToolPayloadText = /<tool_call>|<\|tool_call\|>/i.test(rawText) || (rawText.startsWith("{") && toolCalls.length > 0);
+        let text = isToolPayloadText ? "" : cleanedText;
         if (!text && toolCalls.length > 0) {
           text = "Got it — let's continue with that.";
         }
