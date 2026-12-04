@@ -1,8 +1,10 @@
 import { Link, router } from "expo-router";
-import React, { useState } from "react";
+import * as Speech from "expo-speech";
+import React, { useEffect, useState } from "react";
 import { Text } from "react-native";
 import { Button, Card, Field, Notice, Page, Title } from "@/components/ui";
 import { useAuth } from "@/contexts/AuthContext";
+import { speakAsInterviewer } from "@/lib/speech";
 import { colors } from "@/theme";
 
 export default function RegisterScreen() {
@@ -13,7 +15,22 @@ export default function RegisterScreen() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState("");
+  const [greetingNotice, setGreetingNotice] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void speakAsInterviewer("Hey there! Register and start your journey with Bharath.", "male", {
+      isActive: () => active,
+      onError: () => setGreetingNotice("Welcome voice could not start. You can continue creating your account."),
+      onVoiceLookupError: () => setGreetingNotice("Using your phone's default English voice for the welcome."),
+    });
+    return () => {
+      active = false;
+      Speech.stop();
+    };
+  }, []);
 
   async function submit() {
     if (password !== confirmPassword) {
@@ -30,8 +47,13 @@ export default function RegisterScreen() {
     }
     setBusy(true);
     setError("");
+    setSuccessMessage("");
     try {
       await signUp({ name: name.trim(), email: email.trim(), password, confirmPassword, consentAccepted: true });
+      setSuccessMessage("Registration successful! Welcome to AI Mentor Studio by Bharath.");
+      await speakAsInterviewer("Registration successful! Welcome to AI Mentor Studio by Bharath. Let's start your journey.", "male", {
+        onError: () => setGreetingNotice("Registration succeeded, but the welcome voice could not start."),
+      });
       router.replace("/(tabs)/dashboard");
     } catch (signUpError) {
       setError(signUpError instanceof Error ? signUpError.message : "Could not create your account.");
@@ -47,6 +69,8 @@ export default function RegisterScreen() {
       </Title>
       <Card>
         {error ? <Notice>{error}</Notice> : null}
+        {successMessage ? <Notice tone="info">{successMessage}</Notice> : null}
+        {greetingNotice ? <Text style={{ color: colors.gold, fontSize: 11 }}>{greetingNotice}</Text> : null}
         <Field label="Full name" value={name} onChangeText={setName} placeholder="Your name" autoComplete="name" />
         <Field label="Email" value={email} onChangeText={setEmail} placeholder="you@example.com" autoCapitalize="none" keyboardType="email-address" />
         <Field label="Password" value={password} onChangeText={setPassword} placeholder="At least 8 characters" secureTextEntry />

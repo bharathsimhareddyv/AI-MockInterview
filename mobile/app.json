@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "AI Interview Studio",
+    "name": "AI Mentor Studio by Bharath",
     "slug": "ai-interview-studio",
     "scheme": "aiinterview",
     "version": "1.0.0",
@@ -13,10 +13,11 @@
       [
         "expo-speech-recognition",
         {
-          "microphonePermission": "Allow AI Interview Studio to use your microphone for live practice.",
-          "speechRecognitionPermission": "Allow AI Interview Studio to transcribe your interview answers."
+          "microphonePermission": "Allow AI Mentor Studio by Bharath to use your microphone for live practice.",
+          "speechRecognitionPermission": "Allow AI Mentor Studio by Bharath to transcribe your interview answers."
         }
-      ]
+      ],
+      "expo-sharing"
     ],
     "splash": {
       "backgroundColor": "#151310",
@@ -26,8 +27,8 @@
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "NSSpeechRecognitionUsageDescription": "Allow AI Interview Studio to transcribe your interview answers.",
-        "NSMicrophoneUsageDescription": "Allow AI Interview Studio to use your microphone for live practice."
+        "NSSpeechRecognitionUsageDescription": "Allow AI Mentor Studio by Bharath to transcribe your interview answers.",
+        "NSMicrophoneUsageDescription": "Allow AI Mentor Studio by Bharath to use your microphone for live practice."
       }
     },
     "android": {

@@ -1,0 +1,16 @@
+gradle.beforeProject { project ->
+    ["com.android.application", "com.android.library"].each { pluginId ->
+        project.plugins.withId(pluginId) {
+            def androidExtension = project.extensions.findByName("android")
+            if (androidExtension != null) {
+                def cmake = androidExtension.externalNativeBuild.cmake
+                cmake.version = "3.30.5"
+                def objectPathLimit = "-DCMAKE_OBJECT_PATH_MAX=180"
+                def arguments = androidExtension.defaultConfig.externalNativeBuild.cmake.arguments
+                if (!arguments.contains(objectPathLimit)) {
+                    arguments.add(objectPathLimit)
+                }
+            }
+        }
+    }
+}

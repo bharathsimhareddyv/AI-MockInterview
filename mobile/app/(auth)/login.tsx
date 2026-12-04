@@ -1,8 +1,10 @@
 import { Link, router } from "expo-router";
-import React, { useState } from "react";
-import { KeyboardAvoidingView, Platform, Text, View } from "react-native";
+import * as Speech from "expo-speech";
+import React, { useEffect, useState } from "react";
+import { Image, KeyboardAvoidingView, Platform, Text, View } from "react-native";
 import { Button, Card, Field, Notice, Page } from "@/components/ui";
 import { useAuth } from "@/contexts/AuthContext";
+import { speakAsInterviewer } from "@/lib/speech";
 import { colors } from "@/theme";
 
 export default function LoginScreen() {
@@ -10,7 +12,21 @@ export default function LoginScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [greetingNotice, setGreetingNotice] = useState("");
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void speakAsInterviewer("Hey there! Welcome back. Log in and we'll start your session.", "male", {
+      isActive: () => active,
+      onError: () => setGreetingNotice("Welcome voice could not start. You can continue signing in."),
+      onVoiceLookupError: () => setGreetingNotice("Using your phone's default English voice for the welcome."),
+    });
+    return () => {
+      active = false;
+      Speech.stop();
+    };
+  }, []);
 
   async function submit() {
     setBusy(true);
@@ -28,12 +44,11 @@ export default function LoginScreen() {
   return (
     <Page>
       <View style={{ alignItems: "center", gap: 8, paddingVertical: 28 }}>
-        <View style={{ width: 66, height: 66, borderRadius: 22, backgroundColor: colors.copper, alignItems: "center", justifyContent: "center" }}>
-          <Text style={{ color: colors.ink, fontWeight: "900", fontSize: 22 }}>AI</Text>
-        </View>
-        <Text style={{ color: colors.green, fontWeight: "800", letterSpacing: 2, fontSize: 10, marginTop: 10 }}>AI MENTOR STUDIO</Text>
+        <Image source={require("../../assets/icon.png")} resizeMode="cover" style={{ width: 66, height: 66, borderRadius: 22 }} />
+        <Text style={{ color: colors.green, fontWeight: "800", letterSpacing: 2, fontSize: 10, marginTop: 10 }}>AI MENTOR STUDIO · BY BHARATH</Text>
         <Text style={{ color: colors.text, fontSize: 29, fontWeight: "800" }}>Welcome back</Text>
-        <Text style={{ color: colors.muted, fontSize: 14 }}>Practice with Bharath, your AI-powered mentor.</Text>
+        <Text style={{ color: colors.muted, fontSize: 14 }}>Practice with Bharath and Bhargavi, your AI interview mentors.</Text>
+        {greetingNotice ? <Text style={{ color: colors.gold, fontSize: 11, textAlign: "center" }}>{greetingNotice}</Text> : null}
       </View>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <Card>

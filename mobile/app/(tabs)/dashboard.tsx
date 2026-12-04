@@ -1,6 +1,6 @@
 import { Link, router, useFocusEffect } from "expo-router";
 import React, { useCallback, useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Image, Pressable, Text, View } from "react-native";
 import { Button, Card, Notice, Page, SectionTitle, Title, commonStyles } from "@/components/ui";
 import { useAuth } from "@/contexts/AuthContext";
 import { getDashboard, type DashboardData } from "@/lib/api";
@@ -30,7 +30,10 @@ export default function DashboardScreen() {
     <Page>
       <View style={commonStyles.spread}>
         <View style={{ flex: 1 }}>
-          <Text style={{ color: colors.green, fontWeight: "800", letterSpacing: 1.8, fontSize: 10 }}>AI MENTOR STUDIO</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <Image source={require("../../assets/icon.png")} resizeMode="cover" style={{ width: 30, height: 30, borderRadius: 10 }} />
+            <Text style={{ color: colors.green, fontWeight: "800", letterSpacing: 1.4, fontSize: 10 }}>AI MENTOR STUDIO · BY BHARATH</Text>
+          </View>
           <Text style={{ color: colors.text, fontSize: 23, fontWeight: "800", marginTop: 6 }}>Welcome, {user?.name?.split(" ")[0] || "Student"}</Text>
         </View>
         <Pressable onPress={() => router.push("/(tabs)/profile")} style={{ width: 44, height: 44, borderRadius: 16, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center" }}>
