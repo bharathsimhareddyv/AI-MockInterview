@@ -1,62 +1,93 @@
 import { router } from "expo-router";
-import React from "react";
-import { Image, Pressable, Text, View } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { Animated, Easing, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { InterviewerAvatar } from "@/components/InterviewerAvatar";
-import { Button, commonStyles } from "@/components/ui";
+import { Backdrop, Brand, Button } from "@/components/ui";
 import { useAuth } from "@/contexts/AuthContext";
+import { speakSequence, stopSpeaking } from "@/lib/speech";
 import { colors } from "@/theme";
+
+const features = [
+  { icon: "🎙", title: "Live voice interviews", detail: "Speak naturally — your mentors listen and reply aloud." },
+  { icon: "📚", title: "Mentor classes", detail: "Step-by-step lessons with notes you can export as PDF." },
+  { icon: "📈", title: "Smart reports", detail: "Scores, strengths and what to practice next." },
+];
 
 export default function LandingScreen() {
   const { token, isLoading } = useAuth();
+  const { height } = useWindowDimensions();
+  const [speaker, setSpeaker] = useState<"male" | "female" | null>(null);
+  const activeRef = useRef(true);
+  const rise = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    activeRef.current = true;
+    Animated.timing(rise, { toValue: 1, duration: 650, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+    return () => {
+      activeRef.current = false;
+      stopSpeaking();
+    };
+  }, [rise]);
+
+  function sayHello() {
+    void speakSequence([
+      { gender: "male", text: "Ready when you are." },
+      { gender: "female", text: "Create a free account and we'll start your first practice session." },
+    ], {
+      isActive: () => activeRef.current,
+      onSegmentStart: (segment) => setSpeaker(segment.gender),
+      onDone: () => setSpeaker(null),
+    });
+  }
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background, paddingHorizontal: 22, paddingTop: 16, paddingBottom: 12 }} edges={["top", "bottom"]}>
-      <View style={{ flex: 1, justifyContent: "space-between" }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-          <Image source={require("../assets/icon.png")} resizeMode="cover" style={{ width: 44, height: 44, borderRadius: 14 }} />
-          <View>
-            <Text style={{ color: colors.text, fontSize: 15, fontWeight: "900", letterSpacing: 0.6 }}>AI MENTOR STUDIO</Text>
-            <Text style={{ color: colors.green, fontSize: 10, fontWeight: "800", letterSpacing: 1.8 }}>BY BHARATH</Text>
-          </View>
-        </View>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={["top", "bottom"]}>
+      <Backdrop />
+      <ScrollView contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 16, gap: 18, justifyContent: "space-between" }} showsVerticalScrollIndicator={false}>
+        <Brand size={38} subtitle="Practice · Learn · Grow" />
 
-        <View style={{ alignItems: "center", gap: 15 }}>
-          <View style={{ alignItems: "center", gap: 6 }}>
-            <Text style={{ color: colors.green, fontSize: 10, fontWeight: "800", letterSpacing: 1.6 }}>YOUR NEXT BIG MOMENT STARTS HERE</Text>
-            <Text style={{ color: colors.text, fontSize: 28, lineHeight: 34, fontWeight: "900", textAlign: "center" }}>
-              Practice with your{"\n"}interview team
-            </Text>
-          </View>
-          <InterviewerAvatar interviewer="panel" activity="ready" />
-          <Text style={[commonStyles.muted, { maxWidth: 320, textAlign: "center" }]}>
-            Meet Bharath and Bhargavi. Build confidence with live interview practice, coaching, and feedback made for students.
+        <Animated.View style={{ alignItems: "center", gap: 14, opacity: rise, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [30, 0] }) }] }}>
+          <Text style={{ color: colors.text, fontSize: height < 760 ? 26 : 30, lineHeight: height < 760 ? 32 : 36, fontWeight: "900", textAlign: "center", letterSpacing: -0.6 }}>
+            Meet your <Text style={{ color: "#C4B5FD" }}>AI interview</Text>{"\n"}team
           </Text>
-          <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
-            {["Live practice", "Mentor classes", "Progress reports"].map((item) => (
-              <View key={item} style={{ borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 7 }}>
-                <Text style={{ color: colors.gold, fontSize: 10, fontWeight: "700" }}>{item}</Text>
+          <InterviewerAvatar
+            interviewer="panel"
+            activity={speaker ? "speaking" : "ready"}
+            speaker={speaker}
+            maxHeight={Math.min(230, height * 0.27)}
+            onPress={sayHello}
+          />
+          <Text style={{ color: colors.faint, fontSize: 11 }}>Tap Bharath & Bhargavi to hear them</Text>
+          <View style={{ width: "100%", gap: 8 }}>
+            {features.map((feature) => (
+              <View key={feature.title} style={{ flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: colors.surfaceGlass, borderWidth: 1, borderColor: colors.border, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 10 }}>
+                <View style={{ width: 36, height: 36, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: colors.primarySoft }}>
+                  <Text style={{ fontSize: 17 }}>{feature.icon}</Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: colors.text, fontSize: 13, fontWeight: "800" }}>{feature.title}</Text>
+                  <Text style={{ color: colors.muted, fontSize: 11, lineHeight: 16 }}>{feature.detail}</Text>
+                </View>
               </View>
             ))}
           </View>
-        </View>
+        </Animated.View>
 
-        <View style={{ gap: 9 }}>
+        <View style={{ gap: 6 }}>
           {token ? (
-            <Button title={isLoading ? "Loading your studio…" : "Continue to dashboard  →"} onPress={() => router.replace("/(tabs)/dashboard")} disabled={isLoading} />
+            <Button title={isLoading ? "Loading your studio…" : "Continue to dashboard"} icon="→" onPress={() => router.replace("/(tabs)/dashboard")} disabled={isLoading} />
           ) : (
             <>
-              <Button title="Create your free account  →" onPress={() => router.push("/(auth)/register")} />
+              <Button title="Create your free account" onPress={() => router.push("/(auth)/register")} />
               <Pressable onPress={() => router.push("/(auth)/login")} style={{ alignItems: "center", paddingVertical: 10 }}>
-                <Text style={{ color: colors.copper, fontWeight: "800", fontSize: 13 }}>Already registered? Log in</Text>
+                <Text style={{ color: colors.muted, fontSize: 13 }}>Already registered? <Text style={{ color: colors.copper, fontWeight: "800" }}>Log in</Text></Text>
               </Pressable>
             </>
           )}
-          <Text style={{ color: colors.muted, fontSize: 10, textAlign: "center" }}>
-            AI practice for learning. Your session audio is not recorded.
-          </Text>
+          <Text style={{ color: colors.faint, fontSize: 10, textAlign: "center" }}>AI practice for learning. Your session audio is never recorded.</Text>
         </View>
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }

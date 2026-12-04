@@ -1,9 +1,14 @@
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from "expo-speech-recognition";
-import * as Speech from "expo-speech";
+import * as Print from "expo-print";
 import { router, useLocalSearchParams } from "expo-router";
+import * as SecureStore from "expo-secure-store";
+import * as Sharing from "expo-sharing";
+import { LinearGradient } from "expo-linear-gradient";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Animated,
+  Easing,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -12,20 +17,27 @@ import {
   Text,
   TextInput,
   type ScrollViewInstance,
+  useWindowDimensions,
   View,
 } from "react-native";
-import * as Print from "expo-print";
-import * as Sharing from "expo-sharing";
-import type { Voice } from "expo-speech";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Button, Card, Notice, Pill, commonStyles } from "@/components/ui";
-import { InterviewerAvatar, type AvatarActivity, type Interviewer } from "@/components/InterviewerAvatar";
+import { InterviewerAvatar, VoiceWave, mentorName, type AvatarActivity, type Interviewer } from "@/components/InterviewerAvatar";
+import { MentorCharacter, type MentorPerson } from "@/components/MentorCharacter";
+import { Backdrop, Button, Card, Notice, tap } from "@/components/ui";
+import { VoiceSettingsSheet } from "@/components/VoiceSettingsSheet";
 import { useAuth } from "@/contexts/AuthContext";
 import { API_BASE_URL, apiFetch, type InterviewMode } from "@/lib/api";
-import { findInterviewerVoice } from "@/lib/speech";
-import { colors, page } from "@/theme";
+import { cleanForSpeech, speakSequence, splitIntoSegments, stopSpeaking, type SpeechSegment } from "@/lib/speech";
+import { APP_NAME, colors, gradients, page } from "@/theme";
 
-type ChatMessage = { id: string; role: "user" | "assistant"; text: string };
+type ChatMessage = {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  /** Who opens this reply in panel mode, and which mentor(s) were active. */
+  startWith?: MentorPerson;
+  mode?: Interviewer;
+};
 type LivePayload = { type: string; [key: string]: unknown };
 type SessionInfo = {
   interview: {
@@ -35,8 +47,11 @@ type SessionInfo = {
   };
 };
 
+const MIC_PREF_KEY = "mic-on-v1";
+const QUICK_REPLIES = ["Give me a hint", "Explain with an example", "Next question", "Can you repeat that?"];
+
 function assistantName(interviewer: Interviewer) {
-  return interviewer === "female" ? "Bhargavi" : interviewer === "male" ? "Bharath" : "Bharath · Panel";
+  return interviewer === "female" ? "Bhargavi" : interviewer === "male" ? "Bharath" : "Bharath & Bhargavi";
 }
 
 function escapeHtml(text: string) {
@@ -49,20 +64,118 @@ function escapeHtml(text: string) {
   })[character] ?? character);
 }
 
+const normalize = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+function segmentsFor(message: ChatMessage, fallbackMode: Interviewer): SpeechSegment[] {
+  return splitIntoSegments(message.text, message.mode ?? fallbackMode, message.startWith ?? "male");
+}
+
+function MentorFace({ person, size = 30 }: { person: MentorPerson; size?: number }) {
+  const characterSize = size * 1.9;
+  const tint = person === "female" ? colors.bhargavi : colors.bharath;
+  return (
+    <View style={{ width: size, height: size, borderRadius: size / 2, overflow: "hidden", borderWidth: 1.5, borderColor: tint, backgroundColor: person === "female" ? "#3B1D4A" : "#16264A" }}>
+      <View style={{ position: "absolute", left: size / 2 - characterSize / 2, top: size / 2 - characterSize * 1.3 * (112 / 260) }}>
+        <MentorCharacter person={person} mood="idle" size={characterSize} still />
+      </View>
+    </View>
+  );
+}
+
+function TypingDots() {
+  const dots = useRef([0, 1, 2].map(() => new Animated.Value(0.3))).current;
+  useEffect(() => {
+    const loop = Animated.loop(Animated.stagger(150, dots.map((dot) => Animated.sequence([
+      Animated.timing(dot, { toValue: 1, duration: 260, useNativeDriver: true }),
+      Animated.timing(dot, { toValue: 0.3, duration: 260, useNativeDriver: true }),
+    ]))));
+    loop.start();
+    return () => loop.stop();
+  }, [dots]);
+  return (
+    <View style={{ flexDirection: "row", gap: 5, paddingVertical: 4 }}>
+      {dots.map((dot, index) => (
+        <Animated.View key={index} style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: colors.copper, opacity: dot, transform: [{ translateY: dot.interpolate({ inputRange: [0.3, 1], outputRange: [0, -3] }) }] }} />
+      ))}
+    </View>
+  );
+}
+
+function MicButton({ micOn, listening, paused, onPress }: { micOn: boolean; listening: boolean; paused: boolean; onPress: () => void }) {
+  const pulse = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!listening) {
+      pulse.setValue(0);
+      return;
+    }
+    const loop = Animated.loop(Animated.timing(pulse, { toValue: 1, duration: 1300, easing: Easing.out(Easing.quad), useNativeDriver: true }));
+    loop.start();
+    return () => loop.stop();
+  }, [listening, pulse]);
+  const tint = !micOn ? colors.faint : paused ? colors.warning : colors.success;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={micOn ? "Mute microphone" : "Unmute microphone"}
+      accessibilityState={{ checked: micOn }}
+      onPress={() => { tap(); onPress(); }}
+      style={{ width: 54, height: 54, alignItems: "center", justifyContent: "center" }}
+    >
+      {listening ? (
+        <Animated.View style={{ position: "absolute", width: 54, height: 54, borderRadius: 27, backgroundColor: colors.success, opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.45, 0] }), transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.6] }) }] }} />
+      ) : null}
+      {micOn ? (
+        <LinearGradient colors={paused ? ["#F59E0B", "#D97706"] : ["#10B981", "#22D3EE"]} style={{ width: 54, height: 54, borderRadius: 27, alignItems: "center", justifyContent: "center" }}>
+          <Text style={{ fontSize: 22 }}>🎙</Text>
+        </LinearGradient>
+      ) : (
+        <View style={{ width: 54, height: 54, borderRadius: 27, alignItems: "center", justifyContent: "center", backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: tint }}>
+          <Text style={{ fontSize: 20, opacity: 0.55 }}>🎙</Text>
+          <View style={{ position: "absolute", width: 30, height: 2.5, borderRadius: 2, backgroundColor: colors.danger, transform: [{ rotate: "-45deg" }] }} />
+        </View>
+      )}
+    </Pressable>
+  );
+}
+
+function ToolChip({ label, onPress, active, tint = colors.primary }: { label: string; onPress: () => void; active?: boolean; tint?: string }) {
+  return (
+    <Pressable
+      onPress={() => { tap(); onPress(); }}
+      style={({ pressed }) => ({
+        borderRadius: 999,
+        paddingHorizontal: 13,
+        paddingVertical: 8,
+        borderWidth: 1,
+        borderColor: active ? tint : colors.border,
+        backgroundColor: active ? `${tint}2E` : colors.surfaceGlass,
+        opacity: pressed ? 0.8 : 1,
+      })}
+    >
+      <Text style={{ color: active ? colors.text : colors.muted, fontSize: 12, fontWeight: "800" }}>{label}</Text>
+    </Pressable>
+  );
+}
+
 export default function SessionScreen() {
   const { id, interviewer: interviewerParam } = useLocalSearchParams<{ id: string; interviewer?: string }>();
   const { token, user } = useAuth();
+  const { height: screenHeight } = useWindowDimensions();
   const interviewerStart: Interviewer = interviewerParam === "male" || interviewerParam === "female" ? interviewerParam : "panel";
   const [interviewer, setInterviewer] = useState<Interviewer>(interviewerStart);
   const [status, setStatus] = useState("connecting");
   const [notice, setNotice] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [chatOpen, setChatOpen] = useState(false);
+  const [view, setView] = useState<"stage" | "chat">("stage");
   const [input, setInput] = useState("");
+  const [micOn, setMicOn] = useState(false);
   const [listening, setListening] = useState(false);
+  const [liveCaption, setLiveCaption] = useState("");
   const [ttsSpeaking, setTtsSpeaking] = useState(false);
-  const [availableVoices, setAvailableVoices] = useState<Voice[]>([]);
-  const [ttsVoiceError, setTtsVoiceError] = useState("");
+  const [currentSpeaker, setCurrentSpeaker] = useState<MentorPerson | null>(null);
+  const [currentLine, setCurrentLine] = useState("");
+  const [voiceSheetOpen, setVoiceSheetOpen] = useState(false);
+  const [confirmEnd, setConfirmEnd] = useState(false);
   const [sessionMode, setSessionMode] = useState<InterviewMode>("interview");
   const [durationMin, setDurationMin] = useState(0);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -76,79 +189,201 @@ export default function SessionScreen() {
   const [codeTask, setCodeTask] = useState<{ title: string; description: string; language: string; starterCode: string } | null>(null);
   const [code, setCode] = useState("");
   const [sending, setSending] = useState(false);
+
   const socketRef = useRef<WebSocket | null>(null);
   const scrollRef = useRef<ScrollViewInstance | null>(null);
   const tokenRef = useRef(token);
   const interviewerRef = useRef(interviewer);
-  const availableVoicesRef = useRef(availableVoices);
+  const statusRef = useRef(status);
   const providerModeRef = useRef<"live_audio" | "chat_tts">("live_audio");
-  const assistantDraftRef = useRef("");
   const intentionalCloseRef = useRef(false);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const reconnectCountRef = useRef(0);
-  const sendRef = useRef<(type: string, value: string) => void>(() => {});
   const endTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sendRef = useRef<(type: string, value: string) => void>(() => {});
+  const mountedRef = useRef(true);
+
+  // Assistant streaming state.
+  const streamingIdRef = useRef<string | null>(null);
+  const streamTextRef = useRef("");
+  const streamFinalizeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const assistantTurnsRef = useRef(0);
+  const lastAssistantRef = useRef<ChatMessage | null>(null);
+
+  // Microphone state. The mic stays on until the student mutes it; it only
+  // pauses while a mentor is talking so it never transcribes their voice.
+  const micOnRef = useRef(false);
+  const recognizingRef = useRef(false);
+  const ttsSpeakingRef = useRef(false);
+  const listenTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sentThisRoundRef = useRef(false);
+  const lastSentRef = useRef({ text: "", at: 0 });
+  const micErrorStreakRef = useRef(0);
 
   tokenRef.current = token;
   interviewerRef.current = interviewer;
-  availableVoicesRef.current = availableVoices;
+  statusRef.current = status;
+
   const modeTitle = useMemo(() => ({
     interview: "Live interview",
     mentor_class: "Mentor class",
     communication: "Communication studio",
     mixed: "Mixed practice",
   }[sessionMode]), [sessionMode]);
+
   const avatarActivity: AvatarActivity = ttsSpeaking
     ? "speaking"
     : listening
       ? "listening"
-      : sending
+      : sending || status !== "connected"
         ? "thinking"
-        : status === "connected"
-          ? "ready"
-          : "thinking";
-  const selectedTtsVoice = findInterviewerVoice(
-    availableVoices,
-    interviewer === "female" ? "female" : "male",
-  );
-  const voiceNotice = ttsVoiceError || (availableVoices.length > 0 && !selectedTtsVoice
-    ? `No clearly labeled ${interviewer === "female" ? "female" : "male"} English voice was found on this device. The system voice will be used with a pitch adjustment.`
-    : "");
+        : "ready";
 
-  useEffect(() => {
-    let active = true;
-    void Speech.getAvailableVoicesAsync()
-      .then((voices) => {
-        if (active) setAvailableVoices(voices);
-      })
-      .catch(() => {
-        if (active) setTtsVoiceError("Could not read installed speech voices. Android's system voice will be used.");
-      });
-    return () => { active = false; };
+  // ───────────────────────── microphone ─────────────────────────
+  const startListening = useCallback(() => {
+    if (listenTimerRef.current) clearTimeout(listenTimerRef.current);
+    listenTimerRef.current = null;
+    if (!mountedRef.current || !micOnRef.current || ttsSpeakingRef.current || recognizingRef.current) return;
+    if (statusRef.current !== "connected") return;
+    recognizingRef.current = true;
+    sentThisRoundRef.current = false;
+    try {
+      ExpoSpeechRecognitionModule.start({ lang: "en-IN", interimResults: true, continuous: false, addsPunctuation: true });
+      setListening(true);
+    } catch (error) {
+      recognizingRef.current = false;
+      setListening(false);
+      setNotice(error instanceof Error ? error.message : "Could not start the microphone.");
+    }
   }, []);
 
-  const speakText = useCallback((text: string) => {
-    const clean = text.trim();
-    if (!clean) return;
-    const gender = interviewerRef.current === "female" ? "female" : "male";
-    const voice = findInterviewerVoice(availableVoicesRef.current, gender);
-    Speech.stop();
+  const scheduleListening = useCallback((delay = 350) => {
+    if (listenTimerRef.current) clearTimeout(listenTimerRef.current);
+    listenTimerRef.current = setTimeout(startListening, delay);
+  }, [startListening]);
+
+  const pauseListening = useCallback(() => {
+    if (listenTimerRef.current) clearTimeout(listenTimerRef.current);
+    listenTimerRef.current = null;
+    if (recognizingRef.current) {
+      try {
+        ExpoSpeechRecognitionModule.abort();
+      } catch {
+        /* already stopped */
+      }
+    }
+    recognizingRef.current = false;
+    setListening(false);
+    setLiveCaption("");
+  }, []);
+
+  const setMic = useCallback(async (on: boolean) => {
+    if (!on) {
+      micOnRef.current = false;
+      setMicOn(false);
+      pauseListening();
+      void SecureStore.setItemAsync(MIC_PREF_KEY, "off").catch(() => undefined);
+      return;
+    }
+    try {
+      const permission = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+      if (!permission.granted) {
+        setNotice("Microphone permission is needed for voice answers. You can still type.");
+        return;
+      }
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not access the microphone.");
+      return;
+    }
+    micOnRef.current = true;
+    micErrorStreakRef.current = 0;
+    setMicOn(true);
+    setNotice("");
+    void SecureStore.setItemAsync(MIC_PREF_KEY, "on").catch(() => undefined);
+    scheduleListening(120);
+  }, [pauseListening, scheduleListening]);
+
+  useSpeechRecognitionEvent("start", () => {
+    recognizingRef.current = true;
+    setListening(true);
+  });
+  useSpeechRecognitionEvent("end", () => {
+    recognizingRef.current = false;
+    setListening(false);
+    if (micOnRef.current && !ttsSpeakingRef.current) scheduleListening(400);
+  });
+  useSpeechRecognitionEvent("result", (event) => {
+    const transcript = event.results?.[0]?.transcript?.trim() ?? "";
+    if (!transcript) return;
+    if (!event.isFinal) {
+      setLiveCaption(transcript);
+      return;
+    }
+    // Android can report the same final result twice; send each utterance once.
+    if (sentThisRoundRef.current) return;
+    const now = Date.now();
+    if (normalize(transcript) === normalize(lastSentRef.current.text) && now - lastSentRef.current.at < 6000) return;
+    sentThisRoundRef.current = true;
+    lastSentRef.current = { text: transcript, at: now };
+    micErrorStreakRef.current = 0;
+    setLiveCaption("");
+    sendRef.current("TEXT_TURN", transcript);
+  });
+  useSpeechRecognitionEvent("error", (event) => {
+    recognizingRef.current = false;
+    setListening(false);
+    const code = String(event.error ?? "");
+    if (code === "aborted" || code === "no-speech" || code === "speech-timeout" || code === "nomatch" || code === "busy") {
+      if (micOnRef.current && !ttsSpeakingRef.current) scheduleListening(code === "busy" ? 900 : 400);
+      return;
+    }
+    if (code === "not-allowed" || code === "service-not-allowed") {
+      void setMic(false);
+      setNotice("Microphone permission was denied. Enable it in Android settings to answer by voice.");
+      return;
+    }
+    micErrorStreakRef.current += 1;
+    if (micErrorStreakRef.current >= 5) {
+      void setMic(false);
+      setNotice(event.message || "The microphone keeps failing, so it was muted. Tap the mic to try again.");
+      return;
+    }
+    if (micOnRef.current && !ttsSpeakingRef.current) scheduleListening(900);
+  });
+
+  // ───────────────────────── speech output ─────────────────────────
+  const finishSpeaking = useCallback(() => {
+    ttsSpeakingRef.current = false;
+    setTtsSpeaking(false);
+    setCurrentSpeaker(null);
+    if (micOnRef.current) scheduleListening(450);
+  }, [scheduleListening]);
+
+  const speakMessage = useCallback((message: ChatMessage) => {
+    const segments = segmentsFor(message, interviewerRef.current)
+      .map((segment) => ({ ...segment, text: cleanForSpeech(segment.text) }))
+      .filter((segment) => segment.text);
+    if (!segments.length) return;
+    pauseListening();
+    ttsSpeakingRef.current = true;
     setTtsSpeaking(true);
-    Speech.speak(clean, {
-      language: "en-IN",
-      rate: 0.96,
-      pitch: gender === "female" ? 1.08 : 0.86,
-      ...(voice ? { voice: voice.identifier } : {}),
-      onStart: () => setTtsSpeaking(true),
-      onDone: () => setTtsSpeaking(false),
-      onStopped: () => setTtsSpeaking(false),
-      onError: (speechError) => {
-        setTtsSpeaking(false);
-        setNotice(speechError.message || "Text-to-speech failed. Check Android's installed speech data.");
+    void speakSequence(segments, {
+      isActive: () => mountedRef.current,
+      onSegmentStart: (segment) => {
+        setCurrentSpeaker(segment.gender);
+        setCurrentLine(segment.text);
       },
+      onDone: finishSpeaking,
+      onError: (error) => setNotice(error.message || "Text-to-speech failed. Check Android's installed speech voices."),
     });
-  }, []);
+  }, [finishSpeaking, pauseListening]);
 
+  const interruptMentor = useCallback(() => {
+    if (!ttsSpeakingRef.current) return;
+    stopSpeaking();
+    finishSpeaking();
+  }, [finishSpeaking]);
+
+  // ───────────────────────── messaging ─────────────────────────
   const send = useCallback((type: string, value: string) => {
     const clean = value.trim();
     const socket = socketRef.current;
@@ -157,20 +392,58 @@ export default function SessionScreen() {
       return;
     }
     if (type === "TEXT_TURN") {
-      setChatOpen(true);
-      setMessages((current) => [...current, { id: `local-${Date.now()}`, role: "user", text: clean }]);
+      if (ttsSpeakingRef.current) {
+        stopSpeaking();
+        finishSpeaking();
+      }
+      setMessages((current) => [...current, { id: `user-${Date.now()}-${current.length}`, role: "user", text: clean }]);
       setSending(true);
     }
     socket.send(JSON.stringify({ type, ...(type === "TEXT_TURN" ? { text: clean } : { audioBase64: clean }) }));
     setNotice("");
-  }, []);
+  }, [finishSpeaking]);
   sendRef.current = send;
+
+  const finalizeAssistant = useCallback(() => {
+    if (streamFinalizeTimerRef.current) clearTimeout(streamFinalizeTimerRef.current);
+    streamFinalizeTimerRef.current = null;
+    const text = streamTextRef.current.trim();
+    const message = lastAssistantRef.current;
+    streamingIdRef.current = null;
+    streamTextRef.current = "";
+    setSending(false);
+    if (text && message && providerModeRef.current === "live_audio") speakMessage({ ...message, text });
+  }, [speakMessage]);
+
+  const appendAssistant = useCallback((chunk: string, isFinal: boolean) => {
+    if (!streamingIdRef.current) {
+      const startWith: MentorPerson = assistantTurnsRef.current % 2 === 0 ? "male" : "female";
+      assistantTurnsRef.current += 1;
+      const message: ChatMessage = { id: `bot-${Date.now()}-${assistantTurnsRef.current}`, role: "assistant", text: "", startWith, mode: interviewerRef.current };
+      streamingIdRef.current = message.id;
+      lastAssistantRef.current = message;
+      setMessages((current) => [...current, message]);
+    }
+    const id = streamingIdRef.current;
+    streamTextRef.current += chunk;
+    const fullText = streamTextRef.current;
+    if (lastAssistantRef.current) lastAssistantRef.current = { ...lastAssistantRef.current, text: fullText };
+    setMessages((current) => current.map((message) => (message.id === id ? { ...message, text: fullText } : message)));
+    if (isFinal) {
+      finalizeAssistant();
+    } else {
+      // Some live turns never send a "finished" flag; settle after a quiet gap.
+      if (streamFinalizeTimerRef.current) clearTimeout(streamFinalizeTimerRef.current);
+      streamFinalizeTimerRef.current = setTimeout(finalizeAssistant, 1800);
+    }
+  }, [finalizeAssistant]);
 
   const handleMessage = useCallback((message: LivePayload) => {
     if (message.type === "SESSION_READY" || message.type === "SESSION_RESUMED") {
-      reconnectCountRef.current = 0;
       setStatus("connected");
+      statusRef.current = "connected";
       setNotice("");
+      if (micOnRef.current) scheduleListening(600);
       return;
     }
     if (message.type === "RECONNECTING") {
@@ -179,38 +452,34 @@ export default function SessionScreen() {
       return;
     }
     if (message.type === "TIME_WARNING") {
-      setNotice(`About ${String(message.minutesRemaining ?? 1)} minute(s) remaining. Wrap up your answer when you’re ready.`);
+      setNotice(`About ${String(message.minutesRemaining ?? 1)} minute(s) left. Wrap up your answer when you're ready.`);
       return;
     }
     if (message.type === "PROVIDER_STATUS") {
       providerModeRef.current = message.mode === "chat_tts" ? "chat_tts" : "live_audio";
-      if (providerModeRef.current === "chat_tts") setNotice("Text chat is active. Your mentor’s replies will be read aloud.");
       return;
     }
     if (message.type === "TRANSCRIPT_CHUNK" && typeof message.text === "string") {
-      const role = message.role === "user" ? "user" : "assistant";
-      const text = message.text.trim();
-      if (!text) return;
-      setMessages((current) => {
-        const last = current[current.length - 1];
-        if (role === "user" && last?.role === "user" && last.text.trim() === text) return current;
-        if (last?.role === role && Date.now() - Number(last.id.split("-")[1] ?? 0) < 15_000 && last.id.startsWith("stream-")) {
-          return [...current.slice(0, -1), { ...last, text: `${last.text}${text}` }];
-        }
-        return [...current, { id: `stream-${Date.now()}`, role, text }];
-      });
-      if (role === "assistant") assistantDraftRef.current += text;
-      if (message.isFinal === true) {
-        setSending(false);
-        if (role === "assistant" && providerModeRef.current === "live_audio") {
-          speakText(assistantDraftRef.current || text);
-        }
-        if (role === "assistant") assistantDraftRef.current = "";
+      if (message.role === "user") {
+        // Our own text turns are already on screen; ignore echoes of them.
+        const text = message.text.trim();
+        if (!text) return;
+        setMessages((current) => {
+          const recentUser = current.filter((item) => item.role === "user").slice(-3);
+          if (recentUser.some((item) => normalize(item.text) === normalize(text) || normalize(item.text).startsWith(normalize(text)))) return current;
+          return [...current, { id: `user-${Date.now()}`, role: "user", text }];
+        });
+        return;
       }
+      if (!message.text) return;
+      appendAssistant(message.text, message.isFinal === true);
       return;
     }
     if (message.type === "SPEAK_TEXT" && typeof message.text === "string") {
-      if (providerModeRef.current === "chat_tts") speakText(message.text);
+      if (providerModeRef.current === "chat_tts") {
+        const base = lastAssistantRef.current;
+        speakMessage({ ...(base ?? { id: "speak", role: "assistant" as const, startWith: "male" as const, mode: interviewerRef.current }), text: message.text });
+      }
       return;
     }
     if (message.type === "UI_EVENT") {
@@ -227,6 +496,7 @@ export default function SessionScreen() {
         };
         setCodeTask(task);
         setCode(task.starterCode);
+        setView("chat");
       }
       return;
     }
@@ -241,27 +511,29 @@ export default function SessionScreen() {
     if (message.type === "SESSION_ENDED") {
       setStatus("ended");
       intentionalCloseRef.current = true;
-      Speech.stop();
+      stopSpeaking();
+      pauseListening();
       setTtsSpeaking(false);
       if (endTimerRef.current) clearTimeout(endTimerRef.current);
       endTimerRef.current = setTimeout(() => router.replace(`/report/${id}`), 900);
     }
-  }, [id, speakText]);
+  }, [appendAssistant, id, pauseListening, scheduleListening, speakMessage]);
 
-  useSpeechRecognitionEvent("result", (event) => {
-    const finalText = event.results?.map((result) => result.transcript).join(" ").trim();
-    if (event.isFinal && finalText) {
-      setListening(false);
-      setChatOpen(true);
-      ExpoSpeechRecognitionModule.stop();
-      sendRef.current("TEXT_TURN", finalText);
-    }
-  });
-  useSpeechRecognitionEvent("end", () => setListening(false));
-  useSpeechRecognitionEvent("error", (event) => {
-    setListening(false);
-    setNotice(event.message || "Speech recognition could not start. You can type your answer instead.");
-  });
+  // ───────────────────────── lifecycle ─────────────────────────
+  useEffect(() => {
+    mountedRef.current = true;
+    void SecureStore.getItemAsync(MIC_PREF_KEY).then((saved) => {
+      if (saved === "on" && mountedRef.current) void setMic(true);
+    }).catch(() => undefined);
+    return () => {
+      mountedRef.current = false;
+      micOnRef.current = false;
+      if (listenTimerRef.current) clearTimeout(listenTimerRef.current);
+      if (streamFinalizeTimerRef.current) clearTimeout(streamFinalizeTimerRef.current);
+      try { ExpoSpeechRecognitionModule.abort(); } catch { /* not running */ }
+      stopSpeaking();
+    };
+  }, [setMic]);
 
   useEffect(() => {
     if (!token || !id) return;
@@ -294,12 +566,8 @@ export default function SessionScreen() {
           socket.close();
           return;
         }
-        socket.send(JSON.stringify({
-          type: "START_SESSION",
-          sessionId: id,
-          token: tokenRef.current,
-          interviewer: interviewerRef.current,
-        }));
+        attempts = 0;
+        socket.send(JSON.stringify({ type: "START_SESSION", sessionId: id, token: tokenRef.current, interviewer: interviewerRef.current }));
       };
       socket.onmessage = (event) => {
         if (socketRef.current !== socket) return;
@@ -316,7 +584,7 @@ export default function SessionScreen() {
         attempts += 1;
         if (attempts > 8) {
           setStatus("error");
-          setNotice("Connection lost. Please return to your session history and try again.");
+          setNotice("Connection lost. Please return to your sessions and try again.");
           return;
         }
         setStatus("reconnecting");
@@ -331,8 +599,6 @@ export default function SessionScreen() {
       intentionalCloseRef.current = true;
       if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
       if (endTimerRef.current) clearTimeout(endTimerRef.current);
-      ExpoSpeechRecognitionModule.stop();
-      Speech.stop();
       const socket = socketRef.current;
       socketRef.current = null;
       if (socket && socket.readyState !== WebSocket.CLOSED) socket.close(1000, "Session screen closed");
@@ -345,6 +611,7 @@ export default function SessionScreen() {
     return () => clearInterval(timer);
   }, [status]);
 
+  // ───────────────────────── actions ─────────────────────────
   const sendMessage = () => {
     const text = input.trim();
     if (!text) return;
@@ -352,27 +619,24 @@ export default function SessionScreen() {
     send("TEXT_TURN", text);
   };
 
-  async function toggleVoice() {
-    if (listening) {
-      ExpoSpeechRecognitionModule.stop();
-      setListening(false);
-      return;
-    }
-    try {
-      Speech.stop();
-      setTtsSpeaking(false);
-      const permission = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
-      if (!permission.granted) {
-        setNotice("Microphone and speech recognition permission are required. You can still type your answer.");
-        return;
-      }
-      setNotice("");
-      setListening(true);
-      ExpoSpeechRecognitionModule.start({ lang: "en-US", interimResults: true, continuous: false });
-    } catch (voiceError) {
-      setListening(false);
-      setNotice(voiceError instanceof Error ? voiceError.message : "Could not start speech recognition.");
-    }
+  function switchInterviewer(next: Interviewer) {
+    if (next === interviewer) return;
+    stopSpeaking();
+    finishSpeaking();
+    setInterviewer(next);
+    interviewerRef.current = next;
+    if (socketRef.current?.readyState === WebSocket.OPEN) socketRef.current.send(JSON.stringify({ type: "SET_INTERVIEWER", interviewer: next }));
+    const greeting: SpeechSegment[] = next === "panel"
+      ? [{ gender: "male", text: "We're both here now." }, { gender: "female", text: "Yes, let's continue together." }]
+      : [{ gender: next, text: next === "female" ? "Hi, Bhargavi here. Let's continue." : "Hi, Bharath here. Let's continue." }];
+    ttsSpeakingRef.current = true;
+    setTtsSpeaking(true);
+    pauseListening();
+    void speakSequence(greeting, {
+      isActive: () => mountedRef.current,
+      onSegmentStart: (segment) => { setCurrentSpeaker(segment.gender); setCurrentLine(segment.text); },
+      onDone: finishSpeaking,
+    });
   }
 
   function sendFocus() {
@@ -383,10 +647,6 @@ export default function SessionScreen() {
     send("TEXT_TURN", instruction);
   }
 
-  function raiseHand() {
-    send("TEXT_TURN", "I have raised my hand and would like to ask a doubt.");
-  }
-
   function submitCode() {
     if (!code.trim()) return;
     send("TEXT_TURN", `Code submission in ${codeTask?.language ?? "text"}:\n${code}`);
@@ -394,10 +654,11 @@ export default function SessionScreen() {
   }
 
   function endSession() {
+    setConfirmEnd(false);
     intentionalCloseRef.current = true;
-    ExpoSpeechRecognitionModule.stop();
-    Speech.stop();
-    setListening(false);
+    micOnRef.current = false;
+    pauseListening();
+    stopSpeaking();
     setTtsSpeaking(false);
     setStatus("ending");
     const socket = socketRef.current;
@@ -422,20 +683,19 @@ export default function SessionScreen() {
       setNotesError("Add a note before exporting the session notes.");
       return;
     }
-
     setExportingNotes(true);
     setNotesError("");
     try {
       const noteItems = notes.map((note) => `<li>${escapeHtml(note)}</li>`).join("");
       const html = `<!doctype html><html><head><meta charset="utf-8"><style>
-        body{font-family:Arial,sans-serif;color:#211d19;padding:28px}
-        h1{color:#8f562d;margin-bottom:4px}p{color:#665b50}
+        body{font-family:Arial,sans-serif;color:#1e1b4b;padding:28px}
+        h1{color:#6d28d9;margin-bottom:4px}p{color:#475569}
         li{margin:0 0 12px;line-height:1.55}
-        .meta{border-bottom:1px solid #ddd;padding-bottom:14px;margin-bottom:20px}
+        .meta{border-bottom:2px solid #c4b5fd;padding-bottom:14px;margin-bottom:20px}
       </style></head><body>
-        <h1>AI Interview Studio</h1>
+        <h1>${escapeHtml(APP_NAME)}</h1>
         <div class="meta"><p>Session notes · ${escapeHtml(modeTitle)}</p>
-        <p>Interviewer: ${escapeHtml(assistantName(interviewer))}</p>
+        <p>Mentor: ${escapeHtml(assistantName(interviewer))}</p>
         <p>Date: ${escapeHtml(new Date().toLocaleString())}</p>
         ${topics.length ? `<p>Topics: ${escapeHtml(topics.join(", "))}</p>` : ""}</div>
         <ol>${noteItems}</ol>
@@ -444,11 +704,7 @@ export default function SessionScreen() {
       if (!(await Sharing.isAvailableAsync())) {
         throw new Error(`PDF created at ${pdf.uri}, but sharing is not available on this device.`);
       }
-      await Sharing.shareAsync(pdf.uri, {
-        mimeType: "application/pdf",
-        dialogTitle: "Save interview notes as PDF",
-        UTI: "com.adobe.pdf",
-      });
+      await Sharing.shareAsync(pdf.uri, { mimeType: "application/pdf", dialogTitle: "Save session notes as PDF", UTI: "com.adobe.pdf" });
     } catch (exportError) {
       setNotesError(exportError instanceof Error ? exportError.message : "Could not export session notes.");
     } finally {
@@ -456,225 +712,298 @@ export default function SessionScreen() {
     }
   }
 
-  function testVoice() {
-    const text = interviewer === "female"
-      ? "Hello, I am Bhargavi, your AI interview mentor. Let us begin."
-      : "Hello, I am Bharath, your AI interview mentor. Let us begin.";
-    speakText(text);
-  }
+  // ───────────────────────── render ─────────────────────────
+  const lastAssistant = [...messages].reverse().find((message) => message.role === "assistant");
+  const minutes = String(Math.floor(elapsedSeconds / 60)).padStart(2, "0");
+  const seconds = String(elapsedSeconds % 60).padStart(2, "0");
+  const progress = durationMin ? Math.min(100, (elapsedSeconds / (durationMin * 60)) * 100) : 0;
+  const speakerTint = currentSpeaker === "female" ? colors.bhargavi : colors.bharath;
+  const micPaused = micOn && !listening;
+  const stageCaption = ttsSpeaking && currentLine
+    ? currentLine
+    : lastAssistant?.text
+      ? cleanForSpeech(lastAssistant.text)
+      : status === "connected" ? "Say hello or type a message to begin." : "Connecting you to your mentors…";
 
-  const lastAssistantMessage = [...messages].reverse().find((message) => message.role === "assistant");
+  const micHint = !micOn
+    ? "Mic is muted · tap 🎙 to talk hands-free"
+    : ttsSpeaking
+      ? "Mic paused while your mentor speaks · tap the stage to interrupt"
+      : listening
+        ? liveCaption ? `“${liveCaption}”` : "Listening… speak your answer"
+        : sending ? "Mentor is thinking…" : "Mic on · getting ready";
 
   return (
-    <SafeAreaView style={[page, { paddingHorizontal: 15, paddingTop: 8 }]} edges={["top", "bottom"]}>
-      <View style={[commonStyles.spread, { paddingVertical: 8 }]}>
-        <Pressable onPress={() => router.replace("/(tabs)/dashboard")} style={{ padding: 8 }}>
-          <Text style={{ color: colors.copper, fontWeight: "800" }}>‹  Studio</Text>
+    <SafeAreaView style={page} edges={["top", "bottom"]}>
+      <Backdrop />
+
+      {/* Header */}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 8 }}>
+        <Pressable onPress={() => router.replace("/(tabs)/dashboard")} style={{ width: 38, height: 38, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border }}>
+          <Text style={{ color: colors.text, fontSize: 18, fontWeight: "800" }}>‹</Text>
         </Pressable>
-        <View style={{ alignItems: "flex-end", flex: 1 }}>
-          <Text style={{ color: colors.text, fontWeight: "800", fontSize: 15 }}>{modeTitle}</Text>
-          <Text style={{ color: status === "connected" ? colors.green : colors.gold, fontSize: 11, marginTop: 3 }}>
-            {status === "connected"
-              ? `●  ${String(Math.floor(elapsedSeconds / 60)).padStart(2, "0")}:${String(elapsedSeconds % 60).padStart(2, "0")}${durationMin ? ` / ${durationMin} min` : ""}`
-              : status === "reconnecting" ? "◌  Reconnecting" : `◌  ${status}`}
-          </Text>
+        <View style={{ flex: 1, gap: 4 }}>
+          <Text style={{ color: colors.text, fontWeight: "900", fontSize: 15 }} numberOfLines={1}>{modeTitle}</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: status === "connected" ? colors.success : colors.warning }} />
+            <Text style={{ color: status === "connected" ? colors.success : colors.warning, fontSize: 11, fontWeight: "700" }}>
+              {status === "connected" ? `${minutes}:${seconds}${durationMin ? ` / ${durationMin}:00` : ""}` : status === "reconnecting" ? "Reconnecting" : status.charAt(0).toUpperCase() + status.slice(1)}
+            </Text>
+            {durationMin ? (
+              <View style={{ flex: 1, height: 3, borderRadius: 2, backgroundColor: "#ffffff14", overflow: "hidden", maxWidth: 90 }}>
+                <View style={{ width: `${progress}%`, height: 3, backgroundColor: progress > 85 ? colors.warning : colors.accent }} />
+              </View>
+            ) : null}
+          </View>
         </View>
-        <Pressable onPress={() => setChatOpen((current) => !current)} style={{ padding: 8 }}>
-          <Text style={{ color: colors.copper, fontWeight: "800", fontSize: 12 }}>
-              {chatOpen ? "Interviewer" : `Chat${messages.length ? ` · ${messages.length}` : ""}`}
-          </Text>
-        </Pressable>
-        <Pressable onPress={endSession} style={{ padding: 8 }}>
-          <Text style={{ color: colors.red, fontWeight: "800", fontSize: 12 }}>End</Text>
+        <Pressable onPress={() => { tap(); setConfirmEnd(true); }} style={{ paddingHorizontal: 14, paddingVertical: 9, borderRadius: 12, backgroundColor: "#F8717122", borderWidth: 1, borderColor: "#F8717166" }}>
+          <Text style={{ color: colors.danger, fontWeight: "900", fontSize: 12 }}>End</Text>
         </Pressable>
       </View>
 
-      <Card style={{ padding: 12 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 7 }}>
-          {(["panel", "male", "female"] as Interviewer[]).map((item) => (
-            <Pill
-              key={item}
-              label={assistantName(item)}
-              selected={interviewer === item}
-              onPress={() => {
-                  Speech.stop();
-                  setTtsSpeaking(false);
-                setInterviewer(item);
-                if (socketRef.current?.readyState === WebSocket.OPEN) socketRef.current.send(JSON.stringify({ type: "SET_INTERVIEWER", interviewer: item }));
-              }}
-            />
-          ))}
-          <Pressable
-              accessibilityRole="button"
-              onPress={testVoice}
-              style={{ marginLeft: "auto", paddingHorizontal: 11, paddingVertical: 8, borderRadius: 12, borderWidth: 1, borderColor: colors.border }}
-          >
-              <Text style={{ color: colors.copper, fontWeight: "800", fontSize: 11 }}>Test voice</Text>
+      {/* Stage / Chat switch */}
+      <View style={{ flexDirection: "row", marginHorizontal: 14, padding: 4, borderRadius: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }}>
+        {(["stage", "chat"] as const).map((item) => (
+          <Pressable key={item} onPress={() => { tap(); setView(item); }} style={{ flex: 1, borderRadius: 10, overflow: "hidden" }}>
+            {view === item ? (
+              <LinearGradient colors={gradients.brand} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ paddingVertical: 8, alignItems: "center" }}>
+                <Text style={{ color: "#fff", fontWeight: "900", fontSize: 12 }}>{item === "stage" ? "🎭  Stage" : `💬  Chat${messages.length ? ` · ${messages.length}` : ""}`}</Text>
+              </LinearGradient>
+            ) : (
+              <View style={{ paddingVertical: 8, alignItems: "center" }}>
+                <Text style={{ color: colors.muted, fontWeight: "800", fontSize: 12 }}>{item === "stage" ? "🎭  Stage" : `💬  Chat${messages.length ? ` · ${messages.length}` : ""}`}</Text>
+              </View>
+            )}
           </Pressable>
-        </View>
-        {voiceNotice ? <Text style={{ color: colors.gold, fontSize: 11, lineHeight: 16, marginTop: 8 }}>{voiceNotice}</Text> : null}
-      </Card>
-
-      <View style={{ flexDirection: "row", gap: 8 }}>
-        <Button title="Focus" variant="secondary" onPress={sendFocus} style={{ flex: 1, minHeight: 42, paddingVertical: 8 }} />
-        <Button title="✋ Raise hand" variant="secondary" onPress={raiseHand} style={{ flex: 1, minHeight: 42, paddingVertical: 8 }} />
-        <Button title={`Notes ${notes.length}`} variant="secondary" onPress={() => setNotesOpen(true)} style={{ flex: 1, minHeight: 42, paddingVertical: 8 }} />
+        ))}
       </View>
 
-      {notice ? <Notice tone={status === "error" ? "error" : "info"}>{notice}</Notice> : null}
+      {/* Tools */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 7, paddingHorizontal: 14, paddingVertical: 10 }}>
+        {(["panel", "male", "female"] as Interviewer[]).map((item) => (
+          <ToolChip
+            key={item}
+            label={item === "panel" ? "👥 Both" : item === "male" ? "Bharath" : "Bhargavi"}
+            active={interviewer === item}
+            tint={item === "female" ? colors.bhargavi : item === "male" ? colors.bharath : colors.primary}
+            onPress={() => switchInterviewer(item)}
+          />
+        ))}
+        <ToolChip label="🎯 Focus" onPress={sendFocus} />
+        <ToolChip label="✋ Raise hand" onPress={() => send("TEXT_TURN", "I have raised my hand and would like to ask a doubt.")} />
+        <ToolChip label={`📝 Notes${notes.length ? ` ${notes.length}` : ""}`} onPress={() => setNotesOpen(true)} />
+        <ToolChip label="🔊 Voices" onPress={() => setVoiceSheetOpen(true)} />
+        {lastAssistant ? <ToolChip label="⟳ Repeat" onPress={() => speakMessage(lastAssistant)} /> : null}
+      </ScrollView>
+
+      {notice ? <View style={{ paddingHorizontal: 14, marginBottom: 6 }}><Notice tone={status === "error" ? "error" : "info"}>{notice}</Notice></View> : null}
       {status === "error" ? (
-        <Button
-          title="Reconnect"
-          variant="secondary"
-          onPress={() => {
-            intentionalCloseRef.current = false;
-            setNotice("");
-            setRetryNonce((current) => current + 1);
-          }}
-        />
+        <View style={{ paddingHorizontal: 14, marginBottom: 6 }}>
+          <Button title="Reconnect" variant="secondary" onPress={() => { intentionalCloseRef.current = false; setNotice(""); setRetryNonce((current) => current + 1); }} />
+        </View>
       ) : null}
-      {status === "connecting" && !messages.length ? <ActivityIndicator color={colors.copper} style={{ marginTop: 8 }} /> : null}
 
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={12}>
-        {chatOpen ? (
-          <View style={{ flex: 1, minHeight: 0 }}>
+        {view === "stage" ? (
+          <Pressable onPress={interruptMentor} style={{ flex: 1, marginHorizontal: 14, borderRadius: 26, overflow: "hidden", borderWidth: 1, borderColor: ttsSpeaking ? `${speakerTint}66` : colors.border }}>
+            <LinearGradient colors={gradients.stage} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }} />
+            <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 16, paddingVertical: 12, gap: 14 }}>
+              <InterviewerAvatar interviewer={interviewer} activity={avatarActivity} speaker={currentSpeaker} maxHeight={screenHeight * 0.33} />
+              <View style={{ width: "100%", borderRadius: 18, backgroundColor: "#0B102099", borderWidth: 1, borderColor: colors.border, padding: 14, gap: 6 }}>
+                {ttsSpeaking && currentSpeaker ? (
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                    <VoiceWave active color={speakerTint} bars={5} height={12} />
+                    <Text style={{ color: speakerTint, fontSize: 11, fontWeight: "900", letterSpacing: 1 }}>{mentorName(currentSpeaker).toUpperCase()}</Text>
+                  </View>
+                ) : sending ? <TypingDots /> : null}
+                <Text style={{ color: colors.text, fontSize: 15, lineHeight: 22, fontWeight: "600" }} numberOfLines={5}>{stageCaption}</Text>
+              </View>
+            </View>
+          </Pressable>
+        ) : (
+          <View style={{ flex: 1 }}>
+            <Pressable onPress={() => { tap(); setView("stage"); }} style={{ flexDirection: "row", alignItems: "center", gap: 12, marginHorizontal: 14, paddingHorizontal: 12, paddingTop: 6, paddingBottom: 8, borderRadius: 18, backgroundColor: colors.surface, borderWidth: 1, borderColor: ttsSpeaking ? `${speakerTint}66` : colors.border }}>
+              <InterviewerAvatar interviewer={interviewer} activity={avatarActivity} speaker={currentSpeaker} compact />
+              <View style={{ flex: 1, gap: 3 }}>
+                <Text style={{ color: ttsSpeaking ? speakerTint : colors.muted, fontSize: 11, fontWeight: "900", letterSpacing: 0.6 }}>
+                  {ttsSpeaking && currentSpeaker ? `${mentorName(currentSpeaker).toUpperCase()} IS SPEAKING` : avatarActivity.toUpperCase()}
+                </Text>
+                <Text style={{ color: colors.text, fontSize: 12, lineHeight: 17 }} numberOfLines={2}>{ttsSpeaking ? currentLine : "Tap to open the stage"}</Text>
+              </View>
+              {ttsSpeaking ? (
+                <Pressable onPress={interruptMentor} style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: colors.surfaceRaised }}>
+                  <Text style={{ color: colors.text, fontSize: 11, fontWeight: "800" }}>■ Stop</Text>
+                </Pressable>
+              ) : null}
+            </Pressable>
             <ScrollView
               ref={scrollRef}
               style={{ flex: 1 }}
-              contentContainerStyle={{ gap: 11, paddingVertical: 12, paddingBottom: 190 }}
+              contentContainerStyle={{ gap: 12, paddingHorizontal: 14, paddingVertical: 14 }}
               onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
               keyboardShouldPersistTaps="handled"
             >
               {!messages.length ? (
-                <Card style={{ marginTop: 26, alignItems: "center", paddingVertical: 28 }}>
-                  <Text style={{ color: colors.copper, fontSize: 28 }}>✦</Text>
-                  <Text style={{ color: colors.text, fontSize: 18, fontWeight: "800", textAlign: "center" }}>Your mentor is getting ready</Text>
-                  <Text style={[commonStyles.muted, { textAlign: "center" }]}>Say hello or send a message when the session connects.</Text>
+                <Card style={{ marginTop: 18, alignItems: "center", paddingVertical: 26 }}>
+                  <Text style={{ fontSize: 30 }}>💬</Text>
+                  <Text style={{ color: colors.text, fontSize: 17, fontWeight: "800", textAlign: "center" }}>Your conversation starts here</Text>
+                  <Text style={{ color: colors.muted, fontSize: 13, textAlign: "center" }}>Turn on the mic to talk hands-free, or type below.</Text>
                 </Card>
               ) : null}
-              {messages.map((message) => (
-                <View key={message.id} style={{ alignSelf: message.role === "user" ? "flex-end" : "flex-start", maxWidth: "88%" }}>
-                  <Text style={{ color: message.role === "user" ? colors.green : colors.gold, fontSize: 10, fontWeight: "800", marginBottom: 5, marginLeft: 5 }}>
-                    {message.role === "user" ? "YOU" : assistantName(interviewer).toUpperCase()}
-                  </Text>
-                  <View style={{
-                    backgroundColor: message.role === "user" ? "#35402E" : colors.surface,
-                    borderColor: message.role === "user" ? "#57674B" : colors.border,
-                    borderWidth: 1,
-                    padding: 13,
-                    borderRadius: 16,
-                    borderBottomRightRadius: message.role === "user" ? 5 : 16,
-                    borderBottomLeftRadius: message.role === "assistant" ? 5 : 16,
-                  }}>
-                    <Text style={{ color: colors.text, fontSize: 14, lineHeight: 21 }}>{message.text}</Text>
+              {messages.map((message) => {
+                if (message.role === "user") {
+                  return (
+                    <View key={message.id} style={{ alignSelf: "flex-end", maxWidth: "84%" }}>
+                      <LinearGradient colors={["#7C3AED", "#4F46E5"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ paddingHorizontal: 14, paddingVertical: 11, borderRadius: 20, borderBottomRightRadius: 6 }}>
+                        <Text style={{ color: "#fff", fontSize: 14.5, lineHeight: 21 }}>{message.text}</Text>
+                      </LinearGradient>
+                    </View>
+                  );
+                }
+                if (!message.text.trim()) return null;
+                return (
+                  <View key={message.id} style={{ gap: 8 }}>
+                    {segmentsFor(message, interviewer).map((segment, index, all) => {
+                      const tint = segment.gender === "female" ? colors.bhargavi : colors.bharath;
+                      const isLast = index === all.length - 1;
+                      return (
+                        <View key={`${message.id}-${index}`} style={{ flexDirection: "row", alignItems: "flex-end", gap: 8, maxWidth: "92%" }}>
+                          <MentorFace person={segment.gender} />
+                          <View style={{ flexShrink: 1, gap: 4 }}>
+                            <Text style={{ color: tint, fontSize: 10.5, fontWeight: "900", letterSpacing: 0.8, marginLeft: 4 }}>{mentorName(segment.gender).toUpperCase()}</Text>
+                            <View style={{ backgroundColor: colors.surface, borderWidth: 1, borderColor: `${tint}44`, paddingHorizontal: 14, paddingVertical: 11, borderRadius: 20, borderBottomLeftRadius: 6 }}>
+                              <Text style={{ color: colors.text, fontSize: 14.5, lineHeight: 21.5 }}>{segment.text}</Text>
+                            </View>
+                            {isLast && message.id !== streamingIdRef.current ? (
+                              <Pressable onPress={() => { tap(); speakMessage(message); }} style={{ alignSelf: "flex-start", marginLeft: 6, paddingVertical: 2 }}>
+                                <Text style={{ color: colors.faint, fontSize: 11, fontWeight: "700" }}>🔊 Play again</Text>
+                              </Pressable>
+                            ) : null}
+                          </View>
+                        </View>
+                      );
+                    })}
+                  </View>
+                );
+              })}
+              {sending ? (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  <MentorFace person={interviewer === "female" ? "female" : "male"} />
+                  <View style={{ backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 18 }}>
+                    <TypingDots />
                   </View>
                 </View>
-              ))}
-              {sending ? <Text style={{ color: colors.gold, fontSize: 12, padding: 8 }}>Your mentor is thinking…</Text> : null}
+              ) : null}
               {codeTask ? (
-                <Card style={{ borderColor: colors.copper }}>
-                  <Text style={{ color: colors.gold, fontSize: 10, fontWeight: "800" }}>CODING TASK · {codeTask.language.toUpperCase()}</Text>
+                <Card glow>
+                  <Text style={{ color: colors.accent, fontSize: 10, fontWeight: "900", letterSpacing: 1 }}>CODING TASK · {codeTask.language.toUpperCase()}</Text>
                   <Text style={{ color: colors.text, fontSize: 17, fontWeight: "800" }}>{codeTask.title}</Text>
-                  <Text style={commonStyles.muted}>{codeTask.description}</Text>
-                  <TextInput value={code} onChangeText={setCode} multiline autoCapitalize="none" style={{ minHeight: 130, backgroundColor: colors.background, borderRadius: 12, color: colors.text, padding: 12, fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace", textAlignVertical: "top" }} />
+                  <Text style={{ color: colors.muted, fontSize: 13, lineHeight: 19 }}>{codeTask.description}</Text>
+                  <TextInput value={code} onChangeText={setCode} multiline autoCapitalize="none" autoCorrect={false} style={{ minHeight: 140, backgroundColor: colors.backgroundDeep, borderRadius: 14, borderWidth: 1, borderColor: colors.border, color: "#C4F1F9", padding: 12, fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace", fontSize: 13, textAlignVertical: "top" }} />
                   <Button title="Submit solution" onPress={submitCode} />
                 </Card>
               ) : null}
             </ScrollView>
-            <View style={{ position: "absolute", right: 2, bottom: 76, zIndex: 2, borderRadius: 18, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, padding: 7, elevation: 8 }}>
-              <InterviewerAvatar
-                interviewer={interviewer}
-                activity={avatarActivity}
-                compact
-                onPress={() => setChatOpen(false)}
-              />
-            </View>
-          </View>
-        ) : (
-          <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 14, paddingVertical: 12 }}>
-            <InterviewerAvatar interviewer={interviewer} activity={avatarActivity} />
-            <Text style={{ color: colors.text, fontSize: 18, fontWeight: "800", textAlign: "center" }}>
-              {status === "connected" ? "Your interview is live" : "Your interviewer is joining"}
-            </Text>
-            <Text style={[commonStyles.muted, { textAlign: "center", maxWidth: 310 }]} numberOfLines={3}>
-              {lastAssistantMessage?.text ?? "Speak your answer or open chat to type. Tap the interviewer preview during chat to return to this view."}
-            </Text>
-            <Button title={`Open chat${messages.length ? ` · ${messages.length}` : ""}`} variant="secondary" onPress={() => setChatOpen(true)} />
+            {messages.length && !sending ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 7, paddingHorizontal: 14, paddingBottom: 6 }}>
+                {QUICK_REPLIES.map((reply) => <ToolChip key={reply} label={reply} onPress={() => send("TEXT_TURN", reply)} />)}
+              </ScrollView>
+            ) : null}
           </View>
         )}
 
-        <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8, paddingTop: 8, paddingBottom: 4 }}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={listening ? "Stop voice input" : "Start voice input"}
-            onPress={() => void toggleVoice()}
-            style={{ width: 48, height: 48, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: listening ? colors.green : colors.surfaceRaised, borderWidth: 1, borderColor: colors.border }}
-          >
-            <Text style={{ color: listening ? colors.ink : colors.copper, fontWeight: "900", fontSize: 18 }}>{listening ? "■" : "🎙"}</Text>
-          </Pressable>
-          <TextInput
-            value={input}
-            onChangeText={setInput}
-            placeholder={listening ? "Listening… speak now" : "Message your mentor…"}
-            placeholderTextColor="#8F8479"
-            multiline
-            maxLength={4000}
-            onSubmitEditing={sendMessage}
-            style={{ flex: 1, minHeight: 48, maxHeight: 112, paddingHorizontal: 13, paddingTop: 13, color: colors.text, backgroundColor: colors.surface, borderRadius: 16, borderWidth: 1, borderColor: colors.border, fontSize: 14 }}
-          />
-          <Pressable
-            onPress={sendMessage}
-            disabled={!input.trim() || status !== "connected"}
-            style={{ width: 48, height: 48, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: input.trim() ? colors.copper : colors.surfaceRaised, opacity: status === "connected" ? 1 : 0.5 }}
-          >
-            <Text style={{ color: colors.ink, fontWeight: "900", fontSize: 18 }}>↑</Text>
-          </Pressable>
+        {/* Mic status + composer */}
+        <View style={{ paddingHorizontal: 14, paddingTop: 8, paddingBottom: 6, gap: 6 }}>
+          <Text style={{ color: !micOn ? colors.faint : micPaused ? colors.warning : colors.success, fontSize: 11.5, fontWeight: "700", textAlign: "center" }} numberOfLines={2}>
+            {micHint}
+          </Text>
+          <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
+            <MicButton micOn={micOn} listening={listening} paused={micPaused} onPress={() => void setMic(!micOn)} />
+            <TextInput
+              value={input}
+              onChangeText={setInput}
+              placeholder="Type a message…"
+              placeholderTextColor={colors.faint}
+              multiline
+              maxLength={4000}
+              style={{ flex: 1, minHeight: 54, maxHeight: 120, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 14, color: colors.text, backgroundColor: colors.surface, borderRadius: 22, borderWidth: 1, borderColor: colors.border, fontSize: 14.5 }}
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Send message"
+              onPress={() => { tap(); sendMessage(); }}
+              disabled={!input.trim() || status !== "connected"}
+              style={{ opacity: input.trim() && status === "connected" ? 1 : 0.45 }}
+            >
+              <LinearGradient colors={gradients.brand} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: 54, height: 54, borderRadius: 27, alignItems: "center", justifyContent: "center" }}>
+                <Text style={{ color: "#fff", fontWeight: "900", fontSize: 20 }}>↑</Text>
+              </LinearGradient>
+            </Pressable>
+          </View>
         </View>
       </KeyboardAvoidingView>
 
+      {status === "connecting" && !messages.length ? (
+        <View pointerEvents="none" style={{ position: "absolute", top: 120, alignSelf: "center" }}>
+          <ActivityIndicator color={colors.copper} />
+        </View>
+      ) : null}
+
+      <VoiceSettingsSheet visible={voiceSheetOpen} onClose={() => setVoiceSheetOpen(false)} />
+
+      {/* End confirmation */}
+      <Modal visible={confirmEnd} transparent animationType="fade" onRequestClose={() => setConfirmEnd(false)}>
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#000000AA", padding: 24 }}>
+          <Card style={{ width: "100%", maxWidth: 360, alignItems: "center", backgroundColor: colors.surfaceRaised }}>
+            <Text style={{ fontSize: 30 }}>🏁</Text>
+            <Text style={{ color: colors.text, fontSize: 19, fontWeight: "900" }}>End this session?</Text>
+            <Text style={{ color: colors.muted, fontSize: 13, lineHeight: 19, textAlign: "center" }}>Bharath and Bhargavi will prepare your feedback report.</Text>
+            <View style={{ flexDirection: "row", gap: 10, alignSelf: "stretch" }}>
+              <Button title="Keep going" variant="secondary" onPress={() => setConfirmEnd(false)} style={{ flex: 1 }} />
+              <Button title="End & report" variant="danger" onPress={endSession} style={{ flex: 1 }} />
+            </View>
+          </Card>
+        </View>
+      </Modal>
+
+      {/* Notes */}
       <Modal visible={notesOpen} transparent animationType="slide" onRequestClose={() => setNotesOpen(false)}>
         <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "#000000AA" }}>
-          <View style={{ maxHeight: "88%", borderTopLeftRadius: 24, borderTopRightRadius: 24, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 18, paddingTop: 18, paddingBottom: 24 }}>
-            <View style={[commonStyles.spread, { marginBottom: 12 }]}>
+          <View style={{ maxHeight: "88%", borderTopLeftRadius: 26, borderTopRightRadius: 26, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 18, paddingTop: 12, paddingBottom: 24 }}>
+            <View style={{ alignSelf: "center", width: 44, height: 5, borderRadius: 3, backgroundColor: colors.borderStrong, marginBottom: 12 }} />
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
               <View>
-                <Text style={{ color: colors.text, fontSize: 19, fontWeight: "800" }}>Session notes</Text>
-                <Text style={commonStyles.muted}>{notes.length} note{notes.length === 1 ? "" : "s"} · saved in your PDF export</Text>
+                <Text style={{ color: colors.text, fontSize: 19, fontWeight: "900" }}>Session notes</Text>
+                <Text style={{ color: colors.muted, fontSize: 12 }}>{notes.length} note{notes.length === 1 ? "" : "s"} · export as PDF anytime</Text>
               </View>
               <Pressable accessibilityRole="button" onPress={() => setNotesOpen(false)} style={{ padding: 8 }}>
                 <Text style={{ color: colors.copper, fontWeight: "800" }}>Close</Text>
               </Pressable>
             </View>
             {notesError ? <Text style={{ color: colors.red, fontSize: 12, marginBottom: 8 }}>{notesError}</Text> : null}
-            <ScrollView keyboardShouldPersistTaps="handled" style={{ flexShrink: 1, marginBottom: 12 }}>
+            <ScrollView keyboardShouldPersistTaps="handled" style={{ flexShrink: 1, marginBottom: 12 }} contentContainerStyle={{ gap: 8 }}>
               {notes.length ? notes.map((note, index) => (
-                <Card key={`note-${index}`} style={{ marginBottom: 8, borderColor: "#6A613D" }}>
-                  <View style={commonStyles.spread}>
-                    <Text style={{ color: colors.gold, fontWeight: "800", fontSize: 10 }}>NOTE {index + 1}</Text>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`Delete note ${index + 1}`}
-                      onPress={() => setNotes((current) => current.filter((_, noteIndex) => noteIndex !== index))}
-                      style={{ paddingHorizontal: 8, paddingVertical: 2 }}
-                    >
-                      <Text style={{ color: colors.red, fontWeight: "800" }}>Remove</Text>
+                <View key={`note-${index}`} style={{ borderRadius: 16, padding: 14, backgroundColor: colors.surface, borderLeftWidth: 3, borderLeftColor: colors.accent, gap: 6 }}>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                    <Text style={{ color: colors.accent, fontWeight: "900", fontSize: 10, letterSpacing: 1 }}>NOTE {index + 1}</Text>
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Delete note ${index + 1}`} onPress={() => setNotes((current) => current.filter((_, noteIndex) => noteIndex !== index))}>
+                      <Text style={{ color: colors.red, fontWeight: "800", fontSize: 12 }}>Remove</Text>
                     </Pressable>
                   </View>
-                  <Text style={commonStyles.text}>{note}</Text>
-                </Card>
+                  <Text style={{ color: colors.text, fontSize: 14, lineHeight: 21 }}>{note}</Text>
+                </View>
               )) : (
-                <Text style={[commonStyles.muted, { paddingVertical: 18, textAlign: "center" }]}>
-                  Coaching tips and your own study notes will appear here.
-                </Text>
+                <Text style={{ color: colors.muted, paddingVertical: 18, textAlign: "center" }}>Coaching tips and your own study notes will appear here.</Text>
               )}
             </ScrollView>
             <TextInput
               value={noteDraft}
               onChangeText={setNoteDraft}
               placeholder="Write a note for later…"
-              placeholderTextColor="#8F8479"
+              placeholderTextColor={colors.faint}
               multiline
               maxLength={2000}
-              style={{ minHeight: 78, maxHeight: 130, color: colors.text, backgroundColor: colors.surface, borderRadius: 14, borderWidth: 1, borderColor: colors.border, padding: 12, textAlignVertical: "top", marginBottom: 10 }}
+              style={{ minHeight: 78, maxHeight: 130, color: colors.text, backgroundColor: colors.surface, borderRadius: 16, borderWidth: 1, borderColor: colors.border, padding: 12, textAlignVertical: "top", marginBottom: 10 }}
             />
             <View style={{ flexDirection: "row", gap: 8 }}>
               <Button title="Add note" onPress={addNote} disabled={!noteDraft.trim()} style={{ flex: 1 }} />

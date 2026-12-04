@@ -67,7 +67,25 @@ export interface InterviewReport {
   overallScore: number;
   report: {
     overall_score: number;
-    topic_scores: Array<{ topic: string; score: number; comments: string }>;
+    topic_scores: Array<{ topic: string; score: number; comments: string; assessed?: boolean }>;
+    summary?: string;
+    communication_feedback?: string;
+    question_breakdown?: Array<{
+      question: string;
+      topic?: string;
+      answer_summary: string;
+      verdict: "correct" | "partially_correct" | "incorrect" | "not_answered";
+      score: number;
+      feedback: string;
+    }>;
+    session_stats?: {
+      minutes_scheduled: number;
+      minutes_used: number;
+      questions_asked: number;
+      student_responses: number;
+      avg_answer_words: number;
+      score_adjusted?: boolean;
+    };
     communication: number;
     problem_solving: number;
     strengths: string[];

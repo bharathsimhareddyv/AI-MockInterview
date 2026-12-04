@@ -61,10 +61,31 @@ export default function ReportScreen() {
       <Title eyebrow="Your AI-powered feedback" subtitle="A practical review of your performance and what to work on next.">
         Interview report
       </Title>
-      <Card style={{ alignItems: "center", paddingVertical: 24, backgroundColor: "#28231D", borderColor: "#5A4635" }}>
+      <Card glow style={{ alignItems: "center", paddingVertical: 24 }}>
         <Text style={{ color: colors.copper, fontSize: 46, fontWeight: "900" }}>{score}<Text style={{ fontSize: 15, color: colors.muted }}>/100</Text></Text>
         <Text style={{ color: colors.gold, fontSize: 10, fontWeight: "800", letterSpacing: 1.4 }}>OVERALL SCORE</Text>
+        {details.session_stats ? (
+          <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 6, marginTop: 6 }}>
+            {[
+              `⏱ ${details.session_stats.minutes_used || "?"} / ${details.session_stats.minutes_scheduled} min`,
+              `❓ ${details.session_stats.questions_asked} questions`,
+              `💬 ${details.session_stats.student_responses} answers`,
+              `✍ ~${details.session_stats.avg_answer_words} words/answer`,
+            ].map((chip) => (
+              <View key={chip} style={{ borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border }}>
+                <Text style={{ color: colors.muted, fontSize: 11, fontWeight: "700" }}>{chip}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
       </Card>
+
+      {details.summary ? (
+        <Card>
+          <Text style={{ color: colors.accent, fontSize: 10, fontWeight: "800", letterSpacing: 1 }}>SUMMARY</Text>
+          <Text style={commonStyles.text}>{details.summary}</Text>
+        </Card>
+      ) : null}
 
       <Card>
         <Text style={{ color: colors.gold, fontSize: 10, fontWeight: "800", letterSpacing: 1 }}>RECOMMENDATION</Text>
@@ -85,11 +106,13 @@ export default function ReportScreen() {
           <View key={topic.topic} style={{ gap: 7 }}>
             <View style={commonStyles.spread}>
               <Text style={{ color: colors.text, fontWeight: "700", flex: 1 }}>{topic.topic}</Text>
-              <Text style={{ color: colors.gold, fontWeight: "800" }}>{topic.score}/10</Text>
+              <Text style={{ color: topic.assessed === false ? colors.faint : colors.gold, fontWeight: "800" }}>{topic.assessed === false ? "Not assessed" : `${topic.score}/10`}</Text>
             </View>
-            <View style={{ height: 5, borderRadius: 9, backgroundColor: "#3A332B" }}>
-              <View style={{ width: `${Math.min(100, topic.score * 10)}%`, height: 5, borderRadius: 9, backgroundColor: colors.green }} />
-            </View>
+            {topic.assessed === false ? null : (
+              <View style={{ height: 5, borderRadius: 9, backgroundColor: "#ffffff14" }}>
+                <View style={{ width: `${Math.min(100, topic.score * 10)}%`, height: 5, borderRadius: 9, backgroundColor: colors.green }} />
+              </View>
+            )}
             <Text style={commonStyles.muted}>{topic.comments}</Text>
           </View>
         ))}
@@ -102,10 +125,38 @@ export default function ReportScreen() {
         {details.weaknesses.length ? details.weaknesses.map((item, index) => <Text key={`${item}-${index}`} style={commonStyles.muted}>•  {item}</Text>) : <Text style={commonStyles.muted}>No specific growth areas were recorded.</Text>}
       </Card>
 
+      {details.communication_feedback ? (
+        <Card>
+          <Text style={{ color: colors.text, fontSize: 17, fontWeight: "800" }}>How you communicated</Text>
+          <Text style={commonStyles.text}>{details.communication_feedback}</Text>
+        </Card>
+      ) : null}
+
+      {details.question_breakdown?.length ? (
+        <>
+          <SectionTitle>Question by question</SectionTitle>
+          {details.question_breakdown.map((item, index) => {
+            const tone = item.verdict === "correct" ? colors.success : item.verdict === "partially_correct" ? colors.warning : item.verdict === "incorrect" ? colors.danger : colors.faint;
+            const label = item.verdict === "correct" ? "Correct" : item.verdict === "partially_correct" ? "Partly correct" : item.verdict === "incorrect" ? "Incorrect" : "Not answered";
+            return (
+              <Card key={`q-${index}`} style={{ gap: 8, borderLeftWidth: 3, borderLeftColor: tone }}>
+                <View style={commonStyles.spread}>
+                  <Text style={{ color: tone, fontSize: 10, fontWeight: "900", letterSpacing: 0.8 }}>Q{index + 1} · {label.toUpperCase()}{item.topic ? ` · ${item.topic}` : ""}</Text>
+                  <Text style={{ color: colors.text, fontWeight: "900" }}>{item.score}/10</Text>
+                </View>
+                <Text style={{ color: colors.text, fontWeight: "700", lineHeight: 20 }}>{item.question}</Text>
+                <Text style={commonStyles.muted}>You said: {item.answer_summary}</Text>
+                <Text style={{ color: colors.text, fontSize: 13, lineHeight: 19 }}>💡 {item.feedback}</Text>
+              </Card>
+            );
+          })}
+        </>
+      ) : null}
+
       <Card>
         <Text style={{ color: colors.text, fontSize: 17, fontWeight: "800" }}>Mistakes to fix</Text>
         {details.mistakes_to_fix.length ? details.mistakes_to_fix.map((item, index) => (
-          <View key={`mistake-${index}`} style={{ backgroundColor: "#352522", borderRadius: 13, padding: 13, gap: 6 }}>
+          <View key={`mistake-${index}`} style={{ backgroundColor: "#F8717112", borderWidth: 1, borderColor: "#F8717133", borderRadius: 13, padding: 13, gap: 6 }}>
             <Text style={{ color: colors.text, fontWeight: "700" }}>{item.question}</Text>
             <Text style={{ color: colors.red, fontSize: 13 }}>Your answer: {item.student_answer}</Text>
             <Text style={{ color: colors.green, fontSize: 13 }}>Better answer: {item.correct_answer}</Text>

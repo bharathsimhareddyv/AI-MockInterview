@@ -140,7 +140,7 @@ export default function ProfileScreen() {
           {user?.avatarUrl ? (
             <Image source={{ uri: user.avatarUrl }} style={{ width: 54, height: 54, borderRadius: 20 }} />
           ) : (
-            <View style={{ width: 54, height: 54, borderRadius: 20, backgroundColor: "#3A3025", alignItems: "center", justifyContent: "center" }}>
+            <View style={{ width: 54, height: 54, borderRadius: 20, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" }}>
               <Text style={{ fontSize: 21, fontWeight: "900", color: colors.copper }}>{user?.name?.[0]?.toUpperCase() ?? "S"}</Text>
             </View>
           )}

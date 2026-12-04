@@ -12,6 +12,7 @@ import { useRouter } from "next/navigation";
 import { PasswordStrength } from "@/components/auth/PasswordStrength";
 import { useAuth } from "@/contexts/AuthContext";
 import { API_BASE_URL } from "@/lib/config";
+import { Logo } from "@/components/brand/Brand";
 
 const API = API_BASE_URL;
 
@@ -78,15 +79,13 @@ export default function RegisterPage() {
 
   return (
     <main className="flex min-h-screen items-center justify-center px-4 py-16">
-      <div className="glass-card w-full max-w-md p-8 animate-fade-in-up">
-        {/* Header */}
-        <div className="mb-8 text-center">
-          <h1 className="text-2xl font-bold">Create your account</h1>
-          <p className="mt-1 text-sm text-slate-400">
-            Start practising with{" "}
-            <span className="text-violet-400 font-medium">Bharath</span>, your AI-powered mentor
-          </p>
+      <div className="w-full max-w-md animate-fade-in-up">
+        <div className="mb-6 flex flex-col items-center text-center">
+          <Link href="/" aria-label="Home"><Logo size={64} /></Link>
+          <h1 className="mt-4 font-display text-3xl font-extrabold">Create account</h1>
+          <p className="mt-1 text-sm text-slate-400">Start practising with Bharath and Bhargavi</p>
         </div>
+      <div className="glow-card p-7">
 
         {errors._form && (
           <div className="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">
@@ -160,11 +159,11 @@ export default function RegisterPage() {
             {loading ? "Creating account…" : "Create account"}
           </button>
         </form>
-
+      </div>
         <p className="mt-6 text-center text-sm text-slate-400">
           Already have an account?{" "}
-          <Link href="/auth/login" className="text-violet-400 hover:underline font-medium">
-            Sign in
+          <Link href="/auth/login" className="font-semibold text-violet-300 hover:underline">
+            Log in
           </Link>
         </p>
       </div>

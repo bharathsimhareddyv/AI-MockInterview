@@ -10,13 +10,16 @@
 import { useAuth } from "@/contexts/AuthContext";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
+import { AppNav } from "@/components/brand/Brand";
 
 interface RouteGuardProps {
   children: React.ReactNode;
   requiredRole?: "student" | "admin";
+  /** Show the shared top navigation (off for the full-screen interview studio). */
+  nav?: boolean;
 }
 
-export function RouteGuard({ children, requiredRole }: RouteGuardProps) {
+export function RouteGuard({ children, requiredRole, nav = true }: RouteGuardProps) {
   const { user, isLoading } = useAuth();
   const router = useRouter();
 
@@ -41,5 +44,10 @@ export function RouteGuard({ children, requiredRole }: RouteGuardProps) {
   if (!user) return null;
   if (requiredRole && user.role !== requiredRole) return null;
 
-  return <>{children}</>;
+  return (
+    <>
+      {nav ? <AppNav /> : null}
+      {children}
+    </>
+  );
 }

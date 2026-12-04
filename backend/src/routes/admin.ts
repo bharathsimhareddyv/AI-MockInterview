@@ -4,7 +4,9 @@ import { authenticate, requireRole } from "../middleware/auth";
 import { AppConfig, Asset, Interview, Report, Technology, User } from "../models";
 import { sanitize } from "../lib/sanitize";
 import { extractMaterialChunks } from "../services/materials";
-import { getRuntimeAiSettings, getRuntimePrimaryProvider, loadRuntimeAiSettings, setRuntimePrimaryProvider, updateRuntimeAiSettings, type AiProviderName } from "../services/aiProvider";
+import { getProviderStatusList, getRuntimePrimaryProvider, isProviderConfigured, listProviderModels, loadRuntimeAiSettings, setPrimaryProvider, testProvider, updateProviderConfig } from "../services/aiProvider";
+import { PROVIDERS, PROVIDER_IDS } from "../services/aiProviders";
+import { VaultError, audit, changeVaultPassword, getAuditLog, getVaultStatus, requireVault, resetVaultPassword, setupVault, unlockVault } from "../services/keyVault";
 
 export const adminRouter = Router();
 adminRouter.use(authenticate, requireRole("admin"));
@@ -106,48 +108,125 @@ adminRouter.get("/reports/export", async (req, res) => {
   res.send(html);
 });
 
-adminRouter.get("/provider", async (_req, res) => {
+// ───────────────────────── AI providers + key vault ─────────────────────────
+const providerIdSchema = z.enum(PROVIDER_IDS);
+const vaultPasswordSchema = z.string().min(1).max(128);
+const adminEmail = (req: { user?: { email?: string } }) => req.user?.email ?? "admin";
+
+function vaultErrorResponse(res: { status: (code: number) => { json: (body: unknown) => void } }, error: unknown) {
+  if (error instanceof VaultError) { res.status(error.status).json({ error: error.message }); return; }
+  console.error("[AI vault]", error);
+  res.status(500).json({ error: "Could not complete the key password request" });
+}
+
+/** Status only — no secrets. Visible without the key password. */
+adminRouter.get("/ai/providers", async (_req, res) => {
   await loadRuntimeAiSettings();
-  const saved = await AppConfig.findOne({ key: "aiPrimaryProvider" }).lean();
-  const provider = saved?.value === "gemini" || saved?.value === "nvidia" ? saved.value : getRuntimePrimaryProvider();
-  const settings = getRuntimeAiSettings();
-  const mask = (key: string) => key ? `••••${key.slice(-4)}` : "";
   res.json({
-    provider,
-    geminiConfigured: Boolean(settings.geminiApiKey),
-    nvidiaConfigured: Boolean(settings.nvidiaApiKey),
-    geminiKeyHint: mask(settings.geminiApiKey),
-    nvidiaKeyHint: mask(settings.nvidiaApiKey),
-    geminiTextModel: settings.geminiTextModel,
-    geminiLiveModel: settings.geminiLiveModel,
-    nvidiaTextModel: settings.nvidiaTextModel,
+    primary: getRuntimePrimaryProvider(),
+    providers: getProviderStatusList(),
+    vault: await getVaultStatus(),
+    audit: (await getAuditLog()).slice(0, 15),
   });
 });
 
-adminRouter.put("/provider", async (req, res) => {
-  const parsed = z.object({
-    provider: z.enum(["gemini", "nvidia"]).optional(),
-    geminiApiKey: z.string().max(500).optional(),
-    nvidiaApiKey: z.string().max(500).optional(),
-    geminiTextModel: z.string().min(1).max(200).optional(),
-    geminiLiveModel: z.string().min(1).max(200).optional(),
-    nvidiaTextModel: z.string().min(1).max(200).optional(),
-  }).safeParse(sanitize(req.body as unknown));
-  if (!parsed.success) { res.status(400).json({ error: "Invalid provider settings" }); return; }
-  const current = await loadRuntimeAiSettings();
-  const provider = (parsed.data.provider ?? getRuntimePrimaryProvider()) as AiProviderName;
-  const nextSettings = await updateRuntimeAiSettings({
-    geminiApiKey: parsed.data.geminiApiKey?.trim() || current.geminiApiKey,
-    nvidiaApiKey: parsed.data.nvidiaApiKey?.trim() || current.nvidiaApiKey,
-    geminiTextModel: parsed.data.geminiTextModel?.trim() || current.geminiTextModel,
-    geminiLiveModel: parsed.data.geminiLiveModel?.trim() || current.geminiLiveModel,
-    nvidiaTextModel: parsed.data.nvidiaTextModel?.trim() || current.nvidiaTextModel,
-  });
-  if (provider === "gemini" && !nextSettings.geminiApiKey) { res.status(400).json({ error: "Gemini API key is not configured" }); return; }
-  if (provider === "nvidia" && !nextSettings.nvidiaApiKey) { res.status(400).json({ error: "NVIDIA API key is not configured" }); return; }
-  await AppConfig.findOneAndUpdate({ key: "aiPrimaryProvider" }, { value: provider }, { upsert: true, new: true });
-  setRuntimePrimaryProvider(provider);
-  res.json({ provider, geminiConfigured: Boolean(nextSettings.geminiApiKey), nvidiaConfigured: Boolean(nextSettings.nvidiaApiKey) });
+adminRouter.post("/ai/vault/setup", async (req, res) => {
+  const parsed = z.object({ password: vaultPasswordSchema }).safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ error: "Enter a key password" }); return; }
+  try { res.json(await setupVault(req.user!.sub, adminEmail(req), parsed.data.password)); }
+  catch (error) { vaultErrorResponse(res, error); }
+});
+
+adminRouter.post("/ai/vault/unlock", async (req, res) => {
+  const parsed = z.object({ password: vaultPasswordSchema }).safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ error: "Enter your key password" }); return; }
+  try { res.json(await unlockVault(req.user!.sub, adminEmail(req), parsed.data.password)); }
+  catch (error) { vaultErrorResponse(res, error); }
+});
+
+adminRouter.post("/ai/vault/change", async (req, res) => {
+  const parsed = z.object({ currentPassword: vaultPasswordSchema, newPassword: vaultPasswordSchema }).safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ error: "Enter the current and new key passwords" }); return; }
+  try { res.json(await changeVaultPassword(req.user!.sub, adminEmail(req), parsed.data.currentPassword, parsed.data.newPassword)); }
+  catch (error) { vaultErrorResponse(res, error); }
+});
+
+adminRouter.post("/ai/vault/reset", async (req, res) => {
+  const parsed = z.object({ accountPassword: vaultPasswordSchema, newPassword: vaultPasswordSchema }).safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ error: "Enter your login password and a new key password" }); return; }
+  try { res.json(await resetVaultPassword(req.user!.sub, adminEmail(req), parsed.data.accountPassword, parsed.data.newPassword)); }
+  catch (error) { vaultErrorResponse(res, error); }
+});
+
+const providerSettingsSchema = z.object({
+  apiKey: z.string().max(500).optional(),
+  model: z.string().max(200).optional(),
+  liveModel: z.string().max(200).optional(),
+  baseUrl: z.string().max(300).optional().refine((value) => !value || /^https:\/\/[^\s]+$/i.test(value), "Base URL must start with https://"),
+  accountId: z.string().max(100).optional().refine((value) => !value || /^[a-f0-9]{16,64}$/i.test(value.trim()), "Cloudflare account ID looks invalid"),
+});
+
+/** Test settings (typed-in or saved) without storing anything. */
+adminRouter.post("/ai/providers/:id/test", requireVault, async (req, res) => {
+  const id = providerIdSchema.safeParse(req.params.id);
+  const body = providerSettingsSchema.safeParse(req.body ?? {});
+  if (!id.success || !body.success) { res.status(400).json({ error: body.success ? "Unknown provider" : body.error.issues[0]?.message }); return; }
+  res.json({ result: await testProvider(id.data, body.data) });
+});
+
+adminRouter.post("/ai/providers/:id/models", requireVault, async (req, res) => {
+  const id = providerIdSchema.safeParse(req.params.id);
+  const body = providerSettingsSchema.safeParse(req.body ?? {});
+  if (!id.success || !body.success) { res.status(400).json({ error: body.success ? "Unknown provider" : body.error.issues[0]?.message }); return; }
+  try { res.json(await listProviderModels(id.data, body.data)); }
+  catch (error) { res.status(502).json({ error: error instanceof Error ? error.message.slice(0, 300) : "Could not load models" }); }
+});
+
+/** Save settings. Verifies the key with a live call first unless `force` is set. */
+adminRouter.put("/ai/providers/:id", requireVault, async (req, res) => {
+  const id = providerIdSchema.safeParse(req.params.id);
+  const body = providerSettingsSchema.extend({ force: z.boolean().optional() }).safeParse(req.body ?? {});
+  if (!id.success || !body.success) { res.status(400).json({ error: body.success ? "Unknown provider" : body.error.issues[0]?.message }); return; }
+  const { force, ...settings } = body.data;
+  if (!force) {
+    const result = await testProvider(id.data, settings);
+    if (!result.ok) { res.status(422).json({ error: `Verification failed: ${result.error}`, result }); return; }
+  }
+  await updateProviderConfig(id.data, settings);
+  const changed = [settings.apiKey?.trim() ? "API key" : "", settings.model ? `model ${settings.model}` : "", settings.liveModel ? `live model ${settings.liveModel}` : "", settings.accountId ? "account ID" : "", settings.baseUrl ? "base URL" : ""].filter(Boolean).join(", ");
+  await audit(adminEmail(req), `Updated ${PROVIDERS[id.data].label}: ${changed || "settings"}${force ? " (saved without verification)" : ""}`);
+  res.json({ providers: getProviderStatusList(), primary: getRuntimePrimaryProvider() });
+});
+
+/** Save the provider's custom model list (quick picks). No key verification needed. */
+adminRouter.put("/ai/providers/:id/models", requireVault, async (req, res) => {
+  const id = providerIdSchema.safeParse(req.params.id);
+  const body = z.object({ models: z.array(z.string().trim().min(1).max(200)).max(50) }).safeParse(req.body ?? {});
+  if (!id.success || !body.success) { res.status(400).json({ error: "Send up to 50 model ids" }); return; }
+  const before = getProviderStatusList().find((item) => item.id === id.data)?.savedModels ?? [];
+  await updateProviderConfig(id.data, { models: body.data.models });
+  const added = body.data.models.filter((model) => !before.includes(model));
+  const removed = before.filter((model) => !body.data.models.includes(model));
+  await audit(adminEmail(req), `${PROVIDERS[id.data].label} models: ${[added.length ? `added ${added.join(", ")}` : "", removed.length ? `removed ${removed.join(", ")}` : ""].filter(Boolean).join("; ") || "unchanged"}`);
+  res.json({ providers: getProviderStatusList(), primary: getRuntimePrimaryProvider() });
+});
+
+adminRouter.delete("/ai/providers/:id/key", requireVault, async (req, res) => {
+  const id = providerIdSchema.safeParse(req.params.id);
+  if (!id.success) { res.status(400).json({ error: "Unknown provider" }); return; }
+  if (getRuntimePrimaryProvider() === id.data) { res.status(409).json({ error: "Switch the active provider before removing its key" }); return; }
+  await updateProviderConfig(id.data, { apiKey: null });
+  await audit(adminEmail(req), `Removed the ${PROVIDERS[id.data].label} API key`);
+  res.json({ providers: getProviderStatusList(), primary: getRuntimePrimaryProvider() });
+});
+
+adminRouter.put("/ai/primary", requireVault, async (req, res) => {
+  const parsed = z.object({ provider: providerIdSchema }).safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ error: "Unknown provider" }); return; }
+  if (!isProviderConfigured(parsed.data.provider)) { res.status(400).json({ error: `${PROVIDERS[parsed.data.provider].label} has no API key yet` }); return; }
+  await setPrimaryProvider(parsed.data.provider);
+  await audit(adminEmail(req), `Set active provider to ${PROVIDERS[parsed.data.provider].label}`);
+  res.json({ primary: parsed.data.provider, providers: getProviderStatusList() });
 });
 
 adminRouter.patch("/students/:id/quota", async (req, res) => {
@@ -176,6 +255,9 @@ adminRouter.post("/materials/:assetId/extract", async (req, res) => {
 adminRouter.put("/config/:key", async (req, res) => {
   const parsed = z.object({ value: z.unknown() }).safeParse(req.body);
   if (!parsed.success || !/^[a-zA-Z0-9_.-]{1,100}$/.test(req.params.key)) { res.status(400).json({ error: "Invalid config" }); return; }
+  // AI keys, the active provider and the key password are only writable through
+  // the vault-protected /ai/* routes; block this generic path from touching them.
+  if (/^ai/i.test(req.params.key)) { res.status(403).json({ error: "AI settings are managed under AI providers and need the key password" }); return; }
   const config = await AppConfig.findOneAndUpdate({ key: req.params.key }, { value: parsed.data.value }, { upsert: true, new: true }).lean();
   res.json({ config });
 });

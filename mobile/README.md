@@ -52,12 +52,18 @@ Speech recognition uses a native module, so Expo Go is not sufficient. To build 
 
 ## Build an APK locally on Windows
 
-Install JDK 17, Android SDK command-line tools, and CMake 3.30.5, then set `JAVA_HOME` and `ANDROID_HOME` to their installed locations. Android Studio is optional. On Windows, the root `.npmrc` keeps pnpm's virtual store under `%USERPROFILE%\.pnpm` and limits virtual-store package folder names so native CMake paths stay within Windows' limit. The local build pins native modules to CMake 3.30.5. From the repository root, build a locally signed debug APK:
+Install JDK 17, Android SDK command-line tools, and CMake 3.30.5, then set `JAVA_HOME` and `ANDROID_HOME` to their installed locations. Android Studio is optional. The local Gradle init script pins native modules to CMake 3.30.5 and shortens native object paths.
+
+On Windows, Ninja can still hit its path limit with a long OneDrive checkout. For this checkout, use a short drive mapping for the repository (skip the `subst` command if `R:` is already mapped to it) and a short pnpm virtual store:
 
 ```powershell
-pnpm --filter mobile run build:android
+# From the repository root
+subst R: "$PWD"
+pnpm install --force --frozen-lockfile --virtual-store-dir C:\p
+Set-Location R:\mobile
+npm run build:android
 ```
 
-The output is `mobile/android/app/build/outputs/apk/debug/app-debug.apk`. Local builds do not consume EAS cloud-build quota.
+This creates a standalone release APK with the JavaScript bundle, signed with the local debug certificate for sideloading. The output is `mobile/android/app/build/outputs/apk/release/app-release.apk`. Use a private release keystore before distributing through an app store. Local builds do not consume EAS cloud-build quota.
 
 EAS Build cannot accept a locally generated APK as an EAS build artifact. To create a downloadable EAS artifact (using cloud-build quota), run `pnpm --filter mobile run build:android:eas`. A locally generated APK can instead be shared or hosted separately.

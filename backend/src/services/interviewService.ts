@@ -131,10 +131,11 @@ export async function saveReport(input: SaveReportInput): Promise<void> {
       { interviewId, userId, overallScore, report },
       { upsert: true, new: true }
     ),
-    Interview.findByIdAndUpdate(interviewId, {
-      status: "completed",
-      endedAt: new Date(),
-    }),
+    // Keep the real end time if one was recorded, so re-evaluating a report
+    // does not change "minutes used".
+    Interview.updateOne({ _id: interviewId }, [
+      { $set: { status: "completed", endedAt: { $ifNull: ["$endedAt", "$$NOW"] } } },
+    ]),
   ]);
 }
 

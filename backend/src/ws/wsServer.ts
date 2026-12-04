@@ -10,7 +10,8 @@ import { ClientWsMessage, ServerWsMessage } from "@ai-interview/shared";
 import { AppConfig, Interview, MaterialChunk, TechProgress, Transcript, User } from "../models";
 import { verifyAccessToken } from "../lib/jwt";
 import { env } from "../lib/env";
-import { generateChatReply, getGeminiClient, getGeminiLiveModel, getRuntimeAiSettings, getRuntimePrimaryProvider, loadRuntimeAiSettings, normalizeToEnglish, setRuntimePrimaryProvider, type ChatTurnMessage } from "../services/aiProvider";
+import { generateChatReply, getGeminiClient, getGeminiLiveModel, getRuntimePrimaryProvider, hasAnyChatProvider, isProviderConfigured, loadRuntimeAiSettings, normalizeToEnglish, type ChatTurnMessage } from "../services/aiProvider";
+import { PROVIDERS } from "../services/aiProviders";
 import { appendTranscript, buildTechProgressSummary } from "../services/interviewService";
 
 const PROACTIVE_ROTATE_MS = 8 * 60_000; // Reconnect proactively before Live session timeout
@@ -53,6 +54,50 @@ interface WsClientContext {
   warnedAt80?: boolean;
   limitTimer?: NodeJS.Timeout;
   endRequested: boolean;
+  /** Last time the model was told how much session time is left. */
+  lastTimeCheckAt?: number;
+  timeUpSent?: boolean;
+}
+
+// ───────────────────────── session clock ─────────────────────────
+// The model has no clock of its own, so it used to "finish" after a few
+// questions and call end_interview minutes early. The server now owns time:
+// it tells the model how much is left and refuses early end_interview calls.
+function sessionElapsedMs(ctx: WsClientContext): number {
+  const active = ctx.providerMode === "chat_tts" || (Boolean(ctx.geminiSession) && !ctx.isReconnectingGemini);
+  return ctx.activeElapsedMs + (active ? Math.max(0, Date.now() - ctx.lastLimitTickAt) : 0);
+}
+
+function sessionTime(ctx: WsClientContext) {
+  const total = ctx.durationMin ?? 0;
+  const used = sessionElapsedMs(ctx) / 60_000;
+  return { total, used, left: Math.max(0, total - used) };
+}
+
+function timeContextLine(ctx: WsClientContext): string {
+  const { total, used, left } = sessionTime(ctx);
+  if (!total) return "";
+  const guidance = left > Math.max(2, total * 0.2)
+    ? "Keep the session going with the next question or concept. Do NOT summarise, say goodbye, or call end_interview yet."
+    : left > 1
+      ? "Start wrapping up: finish the current question, then give the spoken summary."
+      : "Time is up: give the final spoken summary now, then call end_interview.";
+  return `[Session clock — system note, not said by the student] ${used.toFixed(1)} of ${total} minutes used, about ${Math.ceil(left)} minute(s) remain. ${guidance}`;
+}
+
+// Explicit requests only ("end the interview", "stop the session", "let's stop here").
+// Phrases like "I'm done" usually mean "done with this answer", so they don't count.
+const END_REQUEST_RE = /\b(end|stop|finish|quit|close)\b[^.?!]{0,25}\b(interview|session|class|mock)\b|\blet'?s (stop|end|finish)( here| now| for today)?\b/i;
+
+function studentAskedToEnd(ctx: WsClientContext): boolean {
+  const lastStudent = [...ctx.chatHistory].reverse().find((turn) => turn.role === "user");
+  return Boolean(lastStudent && END_REQUEST_RE.test(lastStudent.text));
+}
+
+/** end_interview is honoured only near the end, or when the student asked to stop. */
+function mayEndNow(ctx: WsClientContext): boolean {
+  const { total, used } = sessionTime(ctx);
+  return !total || used >= total * 0.9 || studentAskedToEnd(ctx) || Boolean(ctx.timeUpSent);
 }
 
 const activeUsers = new Map<string, { ws: WebSocket; ctx: WsClientContext }>();
@@ -186,8 +231,8 @@ async function handleMessage(ws: WebSocket, ctx: WsClientContext, raw: RawData, 
     }
 
     if (!ctx.geminiSession || ctx.isReconnectingGemini) {
-      if (getRuntimeAiSettings().nvidiaApiKey) {
-        await switchToChatFallback(ws, ctx, "Gemini Live reconnecting — answering with NVIDIA");
+      if (hasAnyChatProvider()) {
+        await switchToChatFallback(ws, ctx, "Gemini Live reconnecting — answering in chat mode");
         await runFallbackChatTurn(ws, ctx);
         return;
       }
@@ -327,6 +372,9 @@ async function startSession(ws: WebSocket, ctx: WsClientContext, msg: Extract<Cl
     ctx.durationMin = interview.durationMin;
     ctx.activeElapsedMs = 0;
     ctx.lastLimitTickAt = Date.now();
+    ctx.lastTimeCheckAt = Date.now();
+    ctx.timeUpSent = false;
+    ctx.lastLimitTickAt = Date.now();
     ctx.lastActivityAt = Date.now();
     ctx.resumptionHandle = interview.geminiResumptionHandle || undefined;
     activeUsers.set(jwt.sub, { ws, ctx });
@@ -367,14 +415,14 @@ async function startSession(ws: WebSocket, ctx: WsClientContext, msg: Extract<Cl
     ctx.systemInstruction = applyInterviewerPersona(ctx.promptTemplate, ctx.interviewer);
 
     const isResuming = Boolean(ctx.resumptionHandle) || ctx.transcriptSeq > 0;
-    const savedProvider = await AppConfig.findOne({ key: "aiPrimaryProvider" }).lean();
+    // Re-read admin settings so dashboard changes apply to the next session.
     await loadRuntimeAiSettings();
-    if (savedProvider?.value === "gemini" || savedProvider?.value === "nvidia") {
-      setRuntimePrimaryProvider(savedProvider.value as "gemini" | "nvidia");
-    }
-    const preferNvidia = getRuntimePrimaryProvider() === "nvidia" || !getGeminiClient();
+    const primaryProvider = getRuntimePrimaryProvider();
+    // Only Gemini supports native live voice; every other provider runs in
+    // chat mode with the device reading replies aloud.
+    const preferChat = primaryProvider !== "gemini" || !getGeminiClient() || !isProviderConfigured("gemini");
 
-    if (preferNvidia && getRuntimeAiSettings().nvidiaApiKey) {
+    if (preferChat && hasAnyChatProvider()) {
       ctx.providerMode = "chat_tts";
     } else {
       try {
@@ -390,8 +438,8 @@ async function startSession(ws: WebSocket, ctx: WsClientContext, msg: Extract<Cl
         ctx.geminiSession = session;
         ctx.providerMode = "live_audio";
       } catch (liveErr) {
-        if (!getRuntimeAiSettings().nvidiaApiKey) throw liveErr;
-        console.warn("[AI Failover] Gemini Live failed on start; falling back to NVIDIA:", liveErr);
+        if (!hasAnyChatProvider()) throw liveErr;
+        console.warn("[AI Failover] Gemini Live failed on start; falling back to chat providers:", liveErr);
         ctx.providerMode = "chat_tts";
       }
     }
@@ -411,9 +459,15 @@ async function startSession(ws: WebSocket, ctx: WsClientContext, msg: Extract<Cl
       }
       ctx.lastLimitTickAt = now;
       const elapsed = ctx.activeElapsedMs / 60_000;
-      if (elapsed >= ctx.durationMin) {
+      // Hard stop 90s after time is up, in case the closing summary never finishes.
+      if (elapsed >= ctx.durationMin + 1.5) {
         ctx.endRequested = true;
         void cleanup(ws, ctx);
+        return;
+      }
+      if (elapsed >= ctx.durationMin && !ctx.timeUpSent) {
+        ctx.timeUpSent = true;
+        void requestClosingSummary(ws, ctx);
         return;
       }
       if (!ctx.warnedAt80 && elapsed >= ctx.durationMin * 0.8) {
@@ -457,9 +511,9 @@ async function startSession(ws: WebSocket, ctx: WsClientContext, msg: Extract<Cl
     } else {
       sendJson(ws, {
         type: "PROVIDER_STATUS",
-        provider: "nvidia",
+        provider: primaryProvider,
         mode: "chat_tts",
-        message: preferNvidia ? "Running in NVIDIA mode (voice synthesis + chat)" : "Gemini Live unavailable — running in NVIDIA fallback mode",
+        message: preferChat ? `Running on ${PROVIDERS[primaryProvider].label} (chat + device voice)` : "Gemini Live unavailable — running in chat fallback mode",
       });
       sendJson(ws, { type: "SESSION_READY", sessionId: msg.sessionId, resumed: isResuming });
       if (!isResuming) {
@@ -602,8 +656,8 @@ async function proactiveReconnectGemini(ws: WebSocket, ctx: WsClientContext, rea
 function scheduleGeminiReconnect(ws: WebSocket, ctx: WsClientContext, reason: string): void {
   if (ctx.closed || ctx.endRequested || ctx.superseded || ctx.isReconnectingGemini) return;
   if (ctx.geminiReconnectAttempt >= MAX_GEMINI_RECONNECT_ATTEMPTS) {
-    if (getRuntimeAiSettings().nvidiaApiKey) {
-      void switchToChatFallback(ws, ctx, `Gemini Live disconnected (${reason}) — switched to NVIDIA fallback`);
+    if (hasAnyChatProvider()) {
+      void switchToChatFallback(ws, ctx, `Gemini Live disconnected (${reason}) — switched to chat fallback`);
       return;
     }
     sendError(ws, "GEMINI_CLOSED", `Gemini Live disconnected and could not reconnect after ${MAX_GEMINI_RECONNECT_ATTEMPTS} attempts (${reason}).`);
@@ -679,6 +733,18 @@ async function handleGeminiMessage(ws: WebSocket, ctx: WsClientContext, message:
 
   if (content?.turnComplete || content?.generationComplete) {
     commitActiveTranscript(ctx);
+    const lastTurn = ctx.chatHistory[ctx.chatHistory.length - 1];
+    if (content?.turnComplete && !ctx.endAfterTurn && lastTurn?.role === "assistant" && studentAskedToEnd(ctx)) {
+      ctx.endAfterTurn = true;
+    }
+    if (content?.turnComplete && ctx.geminiSession && !ctx.endAfterTurn && ctx.durationMin && Date.now() - (ctx.lastTimeCheckAt ?? 0) > 120_000) {
+      ctx.lastTimeCheckAt = Date.now();
+      try {
+        ctx.geminiSession.sendClientContent({ turns: [{ role: "user", parts: [{ text: timeContextLine(ctx) }] }], turnComplete: false });
+      } catch {
+        /* best effort */
+      }
+    }
     if (ctx.endAfterTurn && !ctx.closed) {
       ctx.endAfterTurn = false;
       ctx.endRequested = true;
@@ -701,8 +767,14 @@ async function handleGeminiMessage(ws: WebSocket, ctx: WsClientContext, message:
   }
 
   if (message.toolCall?.functionCalls) {
+    const blockedEndIds = new Set<string>();
     for (const call of message.toolCall.functionCalls) {
       if (!call.name) continue;
+      if (call.name === "end_interview" && !mayEndNow(ctx)) {
+        blockedEndIds.add(call.id ?? "end_interview");
+        console.info("[Session clock] Blocked early end_interview", { interviewId: ctx.interviewId, ...sessionTime(ctx) });
+        continue;
+      }
       sendJson(ws, { type: "UI_EVENT", name: call.name, args: (call.args ?? {}) as Record<string, unknown> });
       if (call.name === "end_interview") {
         ctx.endAfterTurn = true;
@@ -721,7 +793,9 @@ async function handleGeminiMessage(ws: WebSocket, ctx: WsClientContext, message:
       functionResponses: message.toolCall.functionCalls.map((call) => ({
         id: call.id ?? "",
         name: call.name ?? "",
-        response: { ok: true },
+        response: blockedEndIds.has(call.id ?? "end_interview") && call.name === "end_interview"
+          ? { ok: false, error: `Not ended. ${timeContextLine(ctx)} Continue with the next question.` }
+          : { ok: true },
       })),
     });
   }
@@ -772,7 +846,7 @@ async function switchToChatFallback(ws: WebSocket, ctx: WsClientContext, reason:
   } catch {
     /* ignore */
   }
-  sendJson(ws, { type: "PROVIDER_STATUS", provider: "nvidia", mode: "chat_tts", message: reason });
+  sendJson(ws, { type: "PROVIDER_STATUS", provider: getRuntimePrimaryProvider(), mode: "chat_tts", message: reason });
   if (ctx.interviewId) {
     sendJson(ws, { type: "SESSION_RESUMED", sessionId: ctx.interviewId });
   }
@@ -783,10 +857,10 @@ async function runFallbackChatTurn(ws: WebSocket, ctx: WsClientContext): Promise
   try {
     commitActiveTranscript(ctx);
     const result = await generateChatReply({
-      systemInstruction: ctx.systemInstruction,
+      systemInstruction: `${ctx.systemInstruction}\n\n${timeContextLine(ctx)}`,
       history: ctx.chatHistory,
       tools: toolDeclarations,
-      preferredProvider: "nvidia",
+      preferredProvider: getRuntimePrimaryProvider(),
     });
 
     sendJson(ws, {
@@ -796,11 +870,19 @@ async function runFallbackChatTurn(ws: WebSocket, ctx: WsClientContext): Promise
     });
 
     for (const call of result.toolCalls) {
+      if (call.name === "end_interview" && !mayEndNow(ctx)) {
+        console.info("[Session clock] Ignored early end_interview (chat)", { interviewId: ctx.interviewId, ...sessionTime(ctx) });
+        continue;
+      }
       sendJson(ws, { type: "UI_EVENT", name: call.name, args: call.args });
       if (call.name === "end_interview") {
         ctx.endRequested = true;
       }
     }
+
+    // The student explicitly asked to stop: honour it after this reply even if the
+    // model forgot to call end_interview.
+    if (!ctx.endRequested && studentAskedToEnd(ctx)) ctx.endRequested = true;
 
     appendStreamingTranscript(ctx, "bharath", result.text, true);
     sendJson(ws, { type: "TRANSCRIPT_CHUNK", role: "assistant", text: result.text, isFinal: true });
@@ -817,7 +899,34 @@ async function runFallbackChatTurn(ws: WebSocket, ctx: WsClientContext): Promise
     }
   } catch (error) {
     console.error("[AI Chat Fallback] Failed:", error);
-    sendError(ws, "AI_PROVIDER_FAILED", error instanceof Error ? error.message : "Both NVIDIA and Gemini failed to respond");
+    sendError(ws, "AI_PROVIDER_FAILED", error instanceof Error ? error.message : "All configured AI providers failed to respond");
+  }
+}
+
+/** Time is up: ask the mentor for a closing summary, then end after that turn. */
+async function requestClosingSummary(ws: WebSocket, ctx: WsClientContext): Promise<void> {
+  if (ctx.closed || ctx.endRequested) return;
+  const instruction = "[Session clock — system note] The scheduled time is up. In 3-4 short spoken sentences, summarise the student's strengths, the main areas to improve, and 3 things to study next. Then call end_interview.";
+  sendJson(ws, { type: "TIME_WARNING", minutesRemaining: 0 });
+  if (ctx.providerMode === "live_audio" && ctx.geminiSession) {
+    ctx.endAfterTurn = true;
+    try {
+      ctx.geminiSession.sendClientContent({ turns: [{ role: "user", parts: [{ text: instruction }] }], turnComplete: true });
+    } catch {
+      ctx.endRequested = true;
+      await cleanup(ws, ctx);
+    }
+    return;
+  }
+  ctx.chatHistory.push({ role: "user", text: instruction });
+  await runFallbackChatTurn(ws, ctx);
+  if (!ctx.closed) {
+    ctx.endRequested = true;
+    setTimeout(() => {
+      void cleanup(ws, ctx).then(() => {
+        if (ws.readyState === WebSocket.OPEN) ws.close(1000, "Interview completed");
+      });
+    }, 4000);
   }
 }
 

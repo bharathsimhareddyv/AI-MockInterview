@@ -10,6 +10,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import { API_BASE_URL } from "@/lib/config";
+import { Logo } from "@/components/brand/Brand";
 
 const API = API_BASE_URL;
 const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
@@ -86,14 +87,13 @@ export default function LoginPage() {
 
   return (
     <main className="flex min-h-screen items-center justify-center px-4">
-      <div className="glass-card w-full max-w-sm p-8 animate-fade-in-up">
-        <div className="mb-8 text-center">
-          <h1 className="text-2xl font-bold">Welcome back</h1>
-          <p className="mt-1 text-sm text-slate-400">
-            Sign in to continue with{" "}
-            <span className="text-violet-400 font-medium">Bharath</span>
-          </p>
+      <div className="w-full max-w-sm animate-fade-in-up">
+        <div className="mb-6 flex flex-col items-center text-center">
+          <Link href="/" aria-label="Home"><Logo size={72} /></Link>
+          <h1 className="mt-4 font-display text-3xl font-extrabold">Log in</h1>
+          <p className="mt-1 text-sm text-slate-400">Welcome back to AI Mentor Studio</p>
         </div>
+      <div className="glow-card p-7">
 
         {error && (
           <div className="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">
@@ -141,7 +141,7 @@ export default function LoginPage() {
           </label>
 
           <button type="submit" disabled={loading} className="btn-primary w-full">
-            {loading ? "Signing in…" : "Sign in"}
+            {loading ? "Logging in…" : "Log in"}
           </button>
         </form>
 
@@ -165,10 +165,11 @@ export default function LoginPage() {
           Continue with Google
         </button>
 
+      </div>
         <p className="mt-6 text-center text-sm text-slate-400">
-          No account?{" "}
-          <Link href="/auth/register" className="text-violet-400 hover:underline font-medium">
-            Create one free
+          New here?{" "}
+          <Link href="/auth/register" className="font-semibold text-violet-300 hover:underline">
+            Create an account
           </Link>
         </p>
       </div>

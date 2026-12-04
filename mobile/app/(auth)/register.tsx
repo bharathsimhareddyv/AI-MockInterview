@@ -1,10 +1,8 @@
 import { Link, router } from "expo-router";
-import * as Speech from "expo-speech";
-import React, { useEffect, useState } from "react";
-import { Text } from "react-native";
-import { Button, Card, Field, Notice, Page, Title } from "@/components/ui";
+import React, { useState } from "react";
+import { Pressable, Text, View } from "react-native";
+import { Button, Card, Field, Logo, Notice, Page, tap } from "@/components/ui";
 import { useAuth } from "@/contexts/AuthContext";
-import { speakAsInterviewer } from "@/lib/speech";
 import { colors } from "@/theme";
 
 export default function RegisterScreen() {
@@ -15,22 +13,8 @@ export default function RegisterScreen() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState("");
-  const [greetingNotice, setGreetingNotice] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    void speakAsInterviewer("Hey there! Register and start your journey with Bharath.", "male", {
-      isActive: () => active,
-      onError: () => setGreetingNotice("Welcome voice could not start. You can continue creating your account."),
-      onVoiceLookupError: () => setGreetingNotice("Using your phone's default English voice for the welcome."),
-    });
-    return () => {
-      active = false;
-      Speech.stop();
-    };
-  }, []);
 
   async function submit() {
     if (password !== confirmPassword) {
@@ -50,10 +34,7 @@ export default function RegisterScreen() {
     setSuccessMessage("");
     try {
       await signUp({ name: name.trim(), email: email.trim(), password, confirmPassword, consentAccepted: true });
-      setSuccessMessage("Registration successful! Welcome to AI Mentor Studio by Bharath.");
-      await speakAsInterviewer("Registration successful! Welcome to AI Mentor Studio by Bharath. Let's start your journey.", "male", {
-        onError: () => setGreetingNotice("Registration succeeded, but the welcome voice could not start."),
-      });
+      setSuccessMessage("Registration successful! Welcome to AI Mentor Studio.");
       router.replace("/(tabs)/dashboard");
     } catch (signUpError) {
       setError(signUpError instanceof Error ? signUpError.message : "Could not create your account.");
@@ -64,25 +45,28 @@ export default function RegisterScreen() {
 
   return (
     <Page>
-      <Title eyebrow="Start practicing" subtitle="Create a student account to begin your interview journey.">
-        Create account
-      </Title>
-      <Card>
+      <View style={{ alignItems: "center", gap: 12, paddingTop: 16 }}>
+        <Logo size={64} />
+        <View style={{ alignItems: "center", gap: 4 }}>
+          <Text style={{ color: colors.text, fontSize: 27, fontWeight: "900", letterSpacing: -0.5 }}>Create account</Text>
+          <Text style={{ color: colors.muted, fontSize: 14, textAlign: "center" }}>Start practising with Bharath and Bhargavi</Text>
+        </View>
+      </View>
+      <Card glow>
         {error ? <Notice>{error}</Notice> : null}
-        {successMessage ? <Notice tone="info">{successMessage}</Notice> : null}
-        {greetingNotice ? <Text style={{ color: colors.gold, fontSize: 11 }}>{greetingNotice}</Text> : null}
+        {successMessage ? <Notice tone="success">{successMessage}</Notice> : null}
         <Field label="Full name" value={name} onChangeText={setName} placeholder="Your name" autoComplete="name" />
         <Field label="Email" value={email} onChangeText={setEmail} placeholder="you@example.com" autoCapitalize="none" keyboardType="email-address" />
         <Field label="Password" value={password} onChangeText={setPassword} placeholder="At least 8 characters" secureTextEntry />
         <Field label="Confirm password" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Enter your password again" secureTextEntry />
-        <Button
-          title={consent ? "✓  Terms and AI disclosure accepted" : "○  Accept terms and AI disclosure"}
-          variant="secondary"
-          onPress={() => setConsent((current) => !current)}
-        />
-        <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 18 }}>
-          You agree to the service terms and understand this is an AI-powered mentor, not a human interviewer.
-        </Text>
+        <Pressable onPress={() => { tap(); setConsent((current) => !current); }} style={{ flexDirection: "row", gap: 12, alignItems: "flex-start", padding: 12, borderRadius: 14, borderWidth: 1, borderColor: consent ? colors.success : colors.border, backgroundColor: consent ? "#34D39914" : colors.surfaceRaised }}>
+          <View style={{ width: 22, height: 22, borderRadius: 7, borderWidth: 2, borderColor: consent ? colors.success : colors.borderStrong, backgroundColor: consent ? colors.success : "transparent", alignItems: "center", justifyContent: "center" }}>
+            {consent ? <Text style={{ color: colors.ink, fontWeight: "900", fontSize: 13 }}>✓</Text> : null}
+          </View>
+          <Text style={{ flex: 1, color: colors.muted, fontSize: 12, lineHeight: 18 }}>
+            I agree to the service terms and understand this is an AI-powered mentor, not a human interviewer.
+          </Text>
+        </Pressable>
         <Button title="Create account" onPress={() => void submit()} loading={busy} />
       </Card>
       <Text style={{ color: colors.muted, textAlign: "center" }}>

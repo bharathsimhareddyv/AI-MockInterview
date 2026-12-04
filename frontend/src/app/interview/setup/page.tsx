@@ -63,13 +63,13 @@ function SetupContent() {
   }
 
   return (
-    <main className="min-h-screen bg-[#141210] p-6 text-[#f5efea] sm:p-8">
+    <main className="min-h-screen p-6 text-[#EEF2FF] sm:p-8">
       <div className="mx-auto max-w-3xl">
-        <Link href="/dashboard" className="text-sm text-[#AB8A73] hover:text-[#ABA673]">← Dashboard</Link>
+        <Link href="/dashboard" className="text-sm text-[#8B5CF6] hover:text-[#22D3EE]">← Dashboard</Link>
         <div className="glass-card mt-5 p-8">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#94AB73]">AI-powered mentor studio</p>
-          <h1 className="mt-2 text-3xl font-bold text-[#f5efea]">Configure Your Session</h1>
-          <p className="mt-2 text-sm text-[#bdb2a6]">
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#34D399]">AI-powered mentor studio</p>
+          <h1 className="mt-2 text-3xl font-bold text-[#EEF2FF]">Configure Your Session</h1>
+          <p className="mt-2 text-sm text-[#9AA6C8]">
             Choose your coaching mode, interviewer (Bharath, Bhargavi, or Panel), and topics.
           </p>
 
@@ -117,8 +117,8 @@ function SetupContent() {
                   onClick={() => setInterviewer(opt.id)}
                   className={`rounded-xl border px-3 py-2.5 text-sm font-medium transition ${
                     interviewer === opt.id
-                      ? "border-[#AB8A73] bg-[#AB8A73] text-[#161310]"
-                      : "border-[#AB8A73]/30 bg-[#1a1714] text-[#dfd5ca] hover:border-[#ABA673]"
+                      ? "border-[#8B5CF6] bg-[#8B5CF6] text-[#0B1020]"
+                      : "border-[#8B5CF6]/30 bg-[#0E1428] text-[#C7D2FE] hover:border-[#22D3EE]"
                   }`}
                 >
                   {opt.label}
@@ -137,13 +137,13 @@ function SetupContent() {
                   key={technology.techId}
                   className={`cursor-pointer rounded-xl border p-3 text-sm transition ${
                     selected.includes(technology.name)
-                      ? "border-[#94AB73] bg-[#94AB73]/15 text-[#eef4e4]"
-                      : "border-[#AB8A73]/25 bg-[#191612] text-[#dfd5ca]"
+                      ? "border-[#34D399] bg-[#34D399]/15 text-[#ECFDF5]"
+                      : "border-[#8B5CF6]/25 bg-[#0E1428] text-[#C7D2FE]"
                   }`}
                 >
                   <input
                     type="checkbox"
-                    className="mr-2 accent-[#94AB73]"
+                    className="mr-2 accent-[#34D399]"
                     checked={selected.includes(technology.name)}
                     onChange={(event) =>
                       setSelected((current) =>
@@ -154,7 +154,7 @@ function SetupContent() {
                     }
                   />
                   {technology.name}
-                  <span className="ml-2 text-xs text-[#9b9084]">{technology.selfLevel}</span>
+                  <span className="ml-2 text-xs text-[#6B7699]">{technology.selfLevel}</span>
                 </label>
               ))}
             </div>
@@ -166,7 +166,7 @@ function SetupContent() {
           <div className="mt-6">
             <label className="label">Duration: {duration} minutes</label>
             <input
-              className="mt-3 w-full accent-[#94AB73]"
+              className="mt-3 w-full accent-[#34D399]"
               type="range"
               min="10"
               max="120"
@@ -174,8 +174,8 @@ function SetupContent() {
               value={duration}
               onChange={(event) => setDuration(Number(event.target.value))}
             />
-            <div className="mt-3 rounded-xl border border-[#AB8A73]/25 bg-[#191612] p-4 text-sm">
-              <p className="mb-2 text-[#ABA673]">Time split</p>
+            <div className="mt-3 rounded-xl border border-[#8B5CF6]/25 bg-[#0E1428] p-4 text-sm">
+              <p className="mb-2 text-[#22D3EE]">Time split</p>
               {split.map((item) => (
                 <div key={item.techName} className="flex justify-between">
                   <span>{item.techName}</span>

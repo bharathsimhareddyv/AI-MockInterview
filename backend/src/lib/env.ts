@@ -19,16 +19,24 @@ const envSchema = z.object({
   JWT_REFRESH_SECRET: z.string().min(32, "JWT_REFRESH_SECRET must be ≥32 chars"),
   JWT_REFRESH_EXPIRES_IN: z.string().default("7d"),
 
-  // ─── AI Providers (Gemini + NVIDIA NIM failover) ────────────────────────────
-  AI_PRIMARY_PROVIDER: z.enum(["gemini", "nvidia"]).default("gemini"),
+  // ─── AI Providers ───────────────────────────────────────────────────────────
+  // Keys/models set in the admin dashboard override these. All are optional.
+  AI_PRIMARY_PROVIDER: z.enum(["gemini", "nvidia", "mistral", "xai", "groq", "openrouter", "cloudflare", "cohere"]).default("gemini"),
   GEMINI_API_KEY: z.string().optional(),
-  GEMINI_TEXT_MODEL: z.string().default("gemini-2.5-flash"),
+  GEMINI_TEXT_MODEL: z.string().default("gemini-3.5-flash-lite"),
   // Native Audio Live API model. Keep the fallback aligned with backend/.env
   // so a missing local override does not select the retired model name.
   GEMINI_LIVE_MODEL: z.string().default("gemini-2.5-flash-native-audio-preview-12-2025"),
   NVIDIA_API_KEY: z.string().optional(),
   NVIDIA_BASE_URL: z.string().default("https://integrate.api.nvidia.com/v1"),
   NVIDIA_TEXT_MODEL: z.string().default("nvidia/nemotron-3.5-bolt-e4b"),
+  MISTRAL_API_KEY: z.string().optional(),
+  XAI_API_KEY: z.string().optional(),
+  GROQ_API_KEY: z.string().optional(),
+  OPENROUTER_API_KEY: z.string().optional(),
+  CLOUDFLARE_API_TOKEN: z.string().optional(),
+  CLOUDFLARE_ACCOUNT_ID: z.string().optional(),
+  COHERE_API_KEY: z.string().optional(),
 
   // ─── Cloudinary ─────────────────────────────────────────────────────────────
   CLOUDINARY_CLOUD_NAME: z.string().min(1, "CLOUDINARY_CLOUD_NAME is required"),
@@ -61,12 +69,10 @@ const envSchema = z.object({
   TRANSCRIPT_RETENTION_DAYS: z.coerce.number().int().min(1).default(90),
   RECORDING_RETENTION_DAYS: z.coerce.number().int().min(1).default(30),
 }).superRefine((values, ctx) => {
-  if (!values.GEMINI_API_KEY && !values.NVIDIA_API_KEY) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ["GEMINI_API_KEY"],
-      message: "At least one of GEMINI_API_KEY or NVIDIA_API_KEY is required",
-    });
+  if (!values.GEMINI_API_KEY && !values.NVIDIA_API_KEY && !values.MISTRAL_API_KEY && !values.XAI_API_KEY && !values.GROQ_API_KEY && !values.OPENROUTER_API_KEY && !values.CLOUDFLARE_API_TOKEN && !values.COHERE_API_KEY) {
+    // Keys can also be added later from the admin dashboard (stored encrypted in
+    // MongoDB), so a missing env key must not stop the server from booting.
+    console.warn("⚠️  No AI provider key in the environment — add one from the admin dashboard (AI providers).");
   }
   if (values.NODE_ENV === "production") {
     if (!values.SMTP_USER) {

@@ -75,7 +75,7 @@ export interface WsTimeWarning {
 
 export interface WsProviderStatus {
   type: "PROVIDER_STATUS";
-  provider: "gemini" | "nvidia";
+  provider: "gemini" | "nvidia" | "mistral" | "xai" | "groq" | "openrouter" | "cloudflare" | "cohere";
   mode: "live_audio" | "chat_tts";
   message?: string;
 }

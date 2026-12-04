@@ -1,10 +1,8 @@
 import { Link, router } from "expo-router";
-import * as Speech from "expo-speech";
-import React, { useEffect, useState } from "react";
-import { Image, KeyboardAvoidingView, Platform, Text, View } from "react-native";
-import { Button, Card, Field, Notice, Page } from "@/components/ui";
+import React, { useState } from "react";
+import { KeyboardAvoidingView, Platform, Text, View } from "react-native";
+import { Button, Card, Field, Logo, Notice, Page } from "@/components/ui";
 import { useAuth } from "@/contexts/AuthContext";
-import { speakAsInterviewer } from "@/lib/speech";
 import { colors } from "@/theme";
 
 export default function LoginScreen() {
@@ -12,21 +10,7 @@ export default function LoginScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
-  const [greetingNotice, setGreetingNotice] = useState("");
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    void speakAsInterviewer("Hey there! Welcome back. Log in and we'll start your session.", "male", {
-      isActive: () => active,
-      onError: () => setGreetingNotice("Welcome voice could not start. You can continue signing in."),
-      onVoiceLookupError: () => setGreetingNotice("Using your phone's default English voice for the welcome."),
-    });
-    return () => {
-      active = false;
-      Speech.stop();
-    };
-  }, []);
 
   async function submit() {
     setBusy(true);
@@ -43,29 +27,29 @@ export default function LoginScreen() {
 
   return (
     <Page>
-      <View style={{ alignItems: "center", gap: 8, paddingVertical: 28 }}>
-        <Image source={require("../../assets/icon.png")} resizeMode="cover" style={{ width: 66, height: 66, borderRadius: 22 }} />
-        <Text style={{ color: colors.green, fontWeight: "800", letterSpacing: 2, fontSize: 10, marginTop: 10 }}>AI MENTOR STUDIO · BY BHARATH</Text>
-        <Text style={{ color: colors.text, fontSize: 29, fontWeight: "800" }}>Welcome back</Text>
-        <Text style={{ color: colors.muted, fontSize: 14 }}>Practice with Bharath and Bhargavi, your AI interview mentors.</Text>
-        {greetingNotice ? <Text style={{ color: colors.gold, fontSize: 11, textAlign: "center" }}>{greetingNotice}</Text> : null}
-      </View>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}>
-        <Card>
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ gap: 22, paddingTop: 28 }}>
+        <View style={{ alignItems: "center", gap: 12 }}>
+          <Logo size={76} />
+          <View style={{ alignItems: "center", gap: 4 }}>
+            <Text style={{ color: colors.text, fontSize: 28, fontWeight: "900", letterSpacing: -0.5 }}>Log in</Text>
+            <Text style={{ color: colors.muted, fontSize: 14, textAlign: "center" }}>Welcome back to AI Mentor Studio</Text>
+          </View>
+        </View>
+        <Card glow>
           {bootstrapError ? <Notice tone="info">{bootstrapError}</Notice> : null}
           {error ? <Notice>{error}</Notice> : null}
-          <Field label="Email" value={email} onChangeText={setEmail} placeholder="you@example.com" autoCapitalize="none" keyboardType="email-address" autoComplete="email" />
-          <Field label="Password" value={password} onChangeText={setPassword} placeholder="Your password" secureTextEntry autoComplete="password" />
-          <Link href="/(auth)/forgot" style={{ color: colors.gold, alignSelf: "flex-end", fontSize: 13, fontWeight: "700" }}>
+          <Field label="Email" value={email} onChangeText={setEmail} placeholder="you@example.com" autoCapitalize="none" keyboardType="email-address" autoComplete="email" textContentType="emailAddress" />
+          <Field label="Password" value={password} onChangeText={setPassword} placeholder="Your password" secureTextEntry autoComplete="password" textContentType="password" onSubmitEditing={() => void submit()} />
+          <Link href="/(auth)/forgot" style={{ color: colors.copper, alignSelf: "flex-end", fontSize: 13, fontWeight: "700", paddingVertical: 4 }}>
             Forgot password?
           </Link>
-          <Button title="Sign in" onPress={() => void submit()} loading={busy} disabled={!email.trim() || !password} />
+          <Button title="Log in" onPress={() => void submit()} loading={busy} disabled={!email.trim() || !password} />
         </Card>
+        <Text style={{ color: colors.muted, textAlign: "center", fontSize: 14 }}>
+          New here?{" "}
+          <Link href="/(auth)/register" style={{ color: colors.copper, fontWeight: "800" }}>Create an account</Link>
+        </Text>
       </KeyboardAvoidingView>
-      <Text style={{ color: colors.muted, textAlign: "center", fontSize: 14 }}>
-        New to the studio?{" "}
-        <Link href="/(auth)/register" style={{ color: colors.copper, fontWeight: "800" }}>Create account</Link>
-      </Text>
     </Page>
   );
 }

@@ -146,7 +146,11 @@ export interface InterviewReport {
   pdfUrl?: string;
   report: {
     overall_score: number;
-    topic_scores: Array<{ topic: string; score: number; comments: string }>;
+    topic_scores: Array<{ topic: string; score: number; comments: string; assessed?: boolean }>;
+    summary?: string;
+    communication_feedback?: string;
+    question_breakdown?: Array<{ question: string; topic?: string; answer_summary: string; verdict: "correct" | "partially_correct" | "incorrect" | "not_answered"; score: number; feedback: string }>;
+    session_stats?: { minutes_scheduled: number; minutes_used: number; questions_asked: number; student_responses: number; avg_answer_words: number; score_adjusted?: boolean };
     communication: number;
     problem_solving: number;
     strengths: string[];
@@ -186,30 +190,107 @@ export function getAdminReports(token: string, filters: { technology?: string; m
   return apiFetch<{ reports: AdminReport[] }>(`/api/admin/reports${params.toString() ? `?${params}` : ""}`, { token });
 }
 
-export interface AdminProviderSettings {
-  provider: "gemini" | "nvidia";
-  geminiConfigured: boolean;
-  nvidiaConfigured: boolean;
-  geminiKeyHint: string;
-  nvidiaKeyHint: string;
-  geminiTextModel: string;
-  geminiLiveModel: string;
-  nvidiaTextModel: string;
+export type AiProviderId = "gemini" | "nvidia" | "mistral" | "xai" | "groq" | "openrouter" | "cloudflare" | "cohere";
+
+export interface AiProviderStatus {
+  id: AiProviderId;
+  label: string;
+  company: string;
+  description: string;
+  keyPrefix: string;
+  keyHelpUrl: string;
+  needsAccountId: boolean;
+  supportsLiveVoice: boolean;
+  configured: boolean;
+  keySource: "none" | "environment" | "dashboard";
+  keyHint: string;
+  model: string;
+  liveModel: string;
+  baseUrl: string;
+  accountId: string;
+  suggestedModels: string[];
+  suggestedLiveModels: string[];
+  savedModels: string[];
 }
 
-export function getAdminProvider(token: string) {
-  return apiFetch<AdminProviderSettings>("/api/admin/provider", { token });
+export interface AiVaultStatus {
+  configured: boolean;
+  lockedUntil: string | null;
+  attemptsLeft: number;
+  updatedAt: string | null;
 }
 
-export function setAdminProvider(token: string, settings: {
-  provider?: "gemini" | "nvidia";
-  geminiApiKey?: string;
-  nvidiaApiKey?: string;
-  geminiTextModel?: string;
-  geminiLiveModel?: string;
-  nvidiaTextModel?: string;
-}) {
-  return apiFetch<{ provider: "gemini" | "nvidia"; geminiConfigured: boolean; nvidiaConfigured: boolean }>("/api/admin/provider", { method: "PUT", token, body: settings });
+export interface AiProvidersOverview {
+  primary: AiProviderId;
+  providers: AiProviderStatus[];
+  vault: AiVaultStatus;
+  audit: Array<{ at: string; by: string; action: string }>;
+}
+
+export interface AiProviderSettingsInput {
+  apiKey?: string;
+  model?: string;
+  liveModel?: string;
+  baseUrl?: string;
+  accountId?: string;
+}
+
+export interface AiProviderTestResult {
+  ok: boolean;
+  latencyMs: number;
+  model: string;
+  sample?: string;
+  error?: string;
+  warning?: string;
+  live?: { ok: boolean; model: string; error?: string };
+}
+
+export interface VaultSession { vaultToken: string; expiresAt: string }
+
+const vaultHeaders = (vaultToken: string) => ({ "X-AI-Vault-Token": vaultToken });
+
+export function getAiProviders(token: string) {
+  return apiFetch<AiProvidersOverview>("/api/admin/ai/providers", { token });
+}
+
+export function setupAiVault(token: string, password: string) {
+  return apiFetch<VaultSession>("/api/admin/ai/vault/setup", { method: "POST", token, body: { password } });
+}
+
+export function unlockAiVault(token: string, password: string) {
+  return apiFetch<VaultSession>("/api/admin/ai/vault/unlock", { method: "POST", token, body: { password } });
+}
+
+export function changeAiVaultPassword(token: string, currentPassword: string, newPassword: string) {
+  return apiFetch<VaultSession>("/api/admin/ai/vault/change", { method: "POST", token, body: { currentPassword, newPassword } });
+}
+
+export function resetAiVaultPassword(token: string, accountPassword: string, newPassword: string) {
+  return apiFetch<VaultSession>("/api/admin/ai/vault/reset", { method: "POST", token, body: { accountPassword, newPassword } });
+}
+
+export function testAiProvider(token: string, vaultToken: string, id: AiProviderId, settings: AiProviderSettingsInput) {
+  return apiFetch<{ result: AiProviderTestResult }>(`/api/admin/ai/providers/${id}/test`, { method: "POST", token, headers: vaultHeaders(vaultToken), body: settings });
+}
+
+export function loadAiProviderModels(token: string, vaultToken: string, id: AiProviderId, settings: AiProviderSettingsInput) {
+  return apiFetch<{ models: string[]; liveModels?: string[] }>(`/api/admin/ai/providers/${id}/models`, { method: "POST", token, headers: vaultHeaders(vaultToken), body: settings });
+}
+
+export function saveAiProvider(token: string, vaultToken: string, id: AiProviderId, settings: AiProviderSettingsInput & { force?: boolean }) {
+  return apiFetch<{ providers: AiProviderStatus[]; primary: AiProviderId }>(`/api/admin/ai/providers/${id}`, { method: "PUT", token, headers: vaultHeaders(vaultToken), body: settings });
+}
+
+export function saveAiProviderModels(token: string, vaultToken: string, id: AiProviderId, models: string[]) {
+  return apiFetch<{ providers: AiProviderStatus[]; primary: AiProviderId }>(`/api/admin/ai/providers/${id}/models`, { method: "PUT", token, headers: vaultHeaders(vaultToken), body: { models } });
+}
+
+export function removeAiProviderKey(token: string, vaultToken: string, id: AiProviderId) {
+  return apiFetch<{ providers: AiProviderStatus[]; primary: AiProviderId }>(`/api/admin/ai/providers/${id}/key`, { method: "DELETE", token, headers: vaultHeaders(vaultToken) });
+}
+
+export function setAiPrimaryProvider(token: string, vaultToken: string, provider: AiProviderId) {
+  return apiFetch<{ primary: AiProviderId; providers: AiProviderStatus[] }>("/api/admin/ai/primary", { method: "PUT", token, headers: vaultHeaders(vaultToken), body: { provider } });
 }
 
 export async function downloadAdminReports(token: string, filters: { technology?: string; mode?: string } = {}) {

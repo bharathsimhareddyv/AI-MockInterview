@@ -1,9 +1,9 @@
 {
   "expo": {
-    "name": "AI Mentor Studio by Bharath",
+    "name": "AI Mentor Studio",
     "slug": "ai-interview-studio",
     "scheme": "aiinterview",
-    "version": "1.0.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -13,28 +13,30 @@
       [
         "expo-speech-recognition",
         {
-          "microphonePermission": "Allow AI Mentor Studio by Bharath to use your microphone for live practice.",
-          "speechRecognitionPermission": "Allow AI Mentor Studio by Bharath to transcribe your interview answers."
+          "microphonePermission": "Allow AI Mentor Studio to use your microphone for live practice.",
+          "speechRecognitionPermission": "Allow AI Mentor Studio to transcribe your interview answers."
         }
       ],
-      "expo-sharing"
+      "expo-sharing",
+      "expo-asset"
     ],
     "splash": {
-      "backgroundColor": "#151310",
+      "backgroundColor": "#0B1020",
       "image": "./assets/icon.png",
       "resizeMode": "contain"
     },
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "NSSpeechRecognitionUsageDescription": "Allow AI Mentor Studio by Bharath to transcribe your interview answers.",
-        "NSMicrophoneUsageDescription": "Allow AI Mentor Studio by Bharath to use your microphone for live practice."
+        "NSSpeechRecognitionUsageDescription": "Allow AI Mentor Studio to transcribe your interview answers.",
+        "NSMicrophoneUsageDescription": "Allow AI Mentor Studio to use your microphone for live practice."
       }
     },
     "android": {
       "package": "com.aimockinterview.studio",
+      "versionCode": 3,
       "adaptiveIcon": {
-        "backgroundColor": "#CBD0D4",
+        "backgroundColor": "#0B1020",
         "foregroundImage": "./assets/icon.png"
       },
       "predictiveBackGestureEnabled": false,

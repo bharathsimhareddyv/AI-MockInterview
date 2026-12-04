@@ -1,17 +1,13 @@
 import "react-native-gesture-handler";
-import { Stack, useSegments } from "expo-router";
+import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { View } from "react-native";
-import { FloatingMentor } from "@/components/FloatingMentor";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { colors } from "@/theme";
 
 function AppNavigator() {
-  const segments = useSegments();
-  const showMentor = segments[0] === "landing" || segments[0] === "(auth)" || segments[0] === "(tabs)";
-
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
       <Stack
         screenOptions={{
           headerShown: false,
@@ -28,7 +24,6 @@ function AppNavigator() {
         <Stack.Screen name="session/[id]" />
         <Stack.Screen name="report/[interviewId]" />
       </Stack>
-      {showMentor ? <FloatingMentor /> : null}
     </View>
   );
 }
