@@ -19,6 +19,11 @@ function AdminContent() {
   const [modeFilter, setModeFilter] = useState("all");
   const [provider, setProvider] = useState<"gemini" | "nvidia">("gemini");
   const [available, setAvailable] = useState({ gemini: false, nvidia: false });
+  const [geminiApiKey, setGeminiApiKey] = useState("");
+  const [nvidiaApiKey, setNvidiaApiKey] = useState("");
+  const [geminiTextModel, setGeminiTextModel] = useState("");
+  const [geminiLiveModel, setGeminiLiveModel] = useState("");
+  const [nvidiaTextModel, setNvidiaTextModel] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -33,6 +38,7 @@ function AdminContent() {
       ]);
       setTechnologies(techs.technologies); setStudents(users.students); setAverage(Math.round(analytics.averageScores.average));
       setProvider(providerInfo.provider); setAvailable({ gemini: providerInfo.geminiConfigured, nvidia: providerInfo.nvidiaConfigured });
+      setGeminiTextModel(providerInfo.geminiTextModel); setGeminiLiveModel(providerInfo.geminiLiveModel); setNvidiaTextModel(providerInfo.nvidiaTextModel);
     } catch (loadError) { setError(loadError instanceof Error ? loadError.message : "Could not load admin data"); }
   };
 
@@ -50,8 +56,25 @@ function AdminContent() {
   const changeProvider = async (nextProvider: "gemini" | "nvidia") => {
     if (!accessToken || nextProvider === provider) return;
     setBusy(true); setError("");
-    try { setProvider((await setAdminProvider(accessToken, nextProvider)).provider); }
+    try { setProvider((await setAdminProvider(accessToken, { provider: nextProvider })).provider); }
     catch (changeError) { setError(changeError instanceof Error ? changeError.message : "Could not switch provider"); }
+    finally { setBusy(false); }
+  };
+  const saveProviderSettings = async () => {
+    if (!accessToken) return;
+    setBusy(true); setError("");
+    try {
+      const result = await setAdminProvider(accessToken, {
+        provider,
+        ...(geminiApiKey.trim() ? { geminiApiKey: geminiApiKey.trim() } : {}),
+        ...(nvidiaApiKey.trim() ? { nvidiaApiKey: nvidiaApiKey.trim() } : {}),
+        geminiTextModel: geminiTextModel.trim(),
+        geminiLiveModel: geminiLiveModel.trim(),
+        nvidiaTextModel: nvidiaTextModel.trim(),
+      });
+      setAvailable({ gemini: result.geminiConfigured, nvidia: result.nvidiaConfigured });
+      setGeminiApiKey(""); setNvidiaApiKey("");
+    } catch (saveError) { setError(saveError instanceof Error ? saveError.message : "Could not save provider settings"); }
     finally { setBusy(false); }
   };
   const exportReports = async () => {
@@ -98,7 +121,7 @@ function AdminContent() {
             <div className="glass-card rounded-2xl border border-white/10 p-5"><p className="text-sm text-slate-400">Average score</p><p className="mt-2 text-3xl font-bold text-cyan-200">{average}<span className="text-base font-normal text-slate-500"> / 100</span></p><p className="mt-1 text-xs text-slate-500">Across all reports</p></div>
           </section>
 
-          <section id="provider" className="glass-card mt-6 rounded-3xl border border-white/10 p-5 md:p-6"><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wider text-violet-300">Runtime settings</p><h2 className="mt-1 text-xl font-semibold">AI provider</h2><p className="mt-1 text-sm text-slate-400">New sessions use the selected provider. API keys remain safely in the backend environment.</p></div><span className="rounded-full bg-emerald-400/10 px-3 py-1 text-xs text-emerald-300">Active: {provider === "gemini" ? "Gemini Live" : "NVIDIA"}</span></div><div className="mt-5 grid gap-3 sm:grid-cols-2">{(["gemini", "nvidia"] as const).map((item) => <button key={item} disabled={!available[item] || busy} onClick={() => void changeProvider(item)} className={`flex items-center justify-between rounded-2xl border p-4 text-left transition ${provider === item ? "border-cyan-400/60 bg-cyan-400/10" : "border-white/10 bg-white/[0.02] hover:border-white/25"} disabled:cursor-not-allowed disabled:opacity-40`}><span><span className="block font-semibold">{item === "gemini" ? "Gemini Live" : "NVIDIA NIM"}</span><span className="mt-1 block text-xs text-slate-500">{available[item] ? "API key configured" : "API key missing"}</span></span><span className={`h-3 w-3 rounded-full ${provider === item ? "bg-cyan-300 shadow-[0_0_12px_#67e8f9]" : "bg-slate-700"}`} /></button>)}</div></section>
+          <section id="provider" className="glass-card mt-6 rounded-3xl border border-white/10 p-5 md:p-6"><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wider text-violet-300">Runtime settings</p><h2 className="mt-1 text-xl font-semibold">AI provider</h2><p className="mt-1 text-sm text-slate-400">Update provider keys and models here. Keys are encrypted in the backend database and never shown in full.</p></div><span className="rounded-full bg-emerald-400/10 px-3 py-1 text-xs text-emerald-300">Active: {provider === "gemini" ? "Gemini Live" : "NVIDIA"}</span></div><div className="mt-5 grid gap-3 sm:grid-cols-2">{(["gemini", "nvidia"] as const).map((item) => <button key={item} disabled={!available[item] || busy} onClick={() => void changeProvider(item)} className={`flex items-center justify-between rounded-2xl border p-4 text-left transition ${provider === item ? "border-cyan-400/60 bg-cyan-400/10" : "border-white/10 bg-white/[0.02] hover:border-white/25"} disabled:cursor-not-allowed disabled:opacity-40`}><span><span className="block font-semibold">{item === "gemini" ? "Gemini Live" : "NVIDIA NIM"}</span><span className="mt-1 block text-xs text-slate-500">{available[item] ? "API key configured" : "API key missing"}</span></span><span className={`h-3 w-3 rounded-full ${provider === item ? "bg-cyan-300 shadow-[0_0_12px_#67e8f9]" : "bg-slate-700"}`} /></button>)}</div><div className="mt-6 grid gap-4 rounded-2xl border border-white/10 bg-black/10 p-4 md:grid-cols-2"><label className="text-sm text-slate-300">Gemini API key<input type="password" value={geminiApiKey} onChange={(event) => setGeminiApiKey(event.target.value)} placeholder={available.gemini ? "Configured — enter new key to replace" : "Paste Gemini key"} className="input-field mt-2 w-full" /></label><label className="text-sm text-slate-300">NVIDIA API key<input type="password" value={nvidiaApiKey} onChange={(event) => setNvidiaApiKey(event.target.value)} placeholder={available.nvidia ? "Configured — enter new key to replace" : "Paste NVIDIA key"} className="input-field mt-2 w-full" /></label><label className="text-sm text-slate-300">Gemini text model<input value={geminiTextModel} onChange={(event) => setGeminiTextModel(event.target.value)} className="input-field mt-2 w-full" /></label><label className="text-sm text-slate-300">Gemini Live model<input value={geminiLiveModel} onChange={(event) => setGeminiLiveModel(event.target.value)} className="input-field mt-2 w-full" /></label><label className="text-sm text-slate-300">NVIDIA text model<input value={nvidiaTextModel} onChange={(event) => setNvidiaTextModel(event.target.value)} className="input-field mt-2 w-full" /></label><div className="flex items-end"><button onClick={() => void saveProviderSettings()} disabled={busy} className="btn-primary w-full rounded-xl px-4 py-2.5 text-sm disabled:opacity-40">Save provider settings</button></div></div></section>
 
           <section id="reports" className="glass-card mt-6 rounded-3xl border border-white/10 p-5 md:p-6"><div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wider text-violet-300">Performance</p><h2 className="mt-1 text-xl font-semibold">Student reports</h2><p className="mt-1 text-sm text-slate-400">Review, filter, and export learner performance.</p></div><button onClick={() => void exportReports()} disabled={busy} className="btn-primary rounded-xl px-4 py-2.5 text-sm disabled:opacity-40">Download Excel</button></div><div className="mt-5 grid gap-3 sm:grid-cols-2"><select className="input-field" value={technologyFilter} onChange={(event) => setTechnologyFilter(event.target.value)}><option value="all">Everything</option><option value="communication">Communication</option>{technologies.map((technology) => <option key={technology._id} value={technology.name}>{technology.name}</option>)}</select><select className="input-field" value={modeFilter} onChange={(event) => setModeFilter(event.target.value)}><option value="all">All session types</option><option value="interview">Interview</option><option value="mentor_class">Mentor class</option><option value="mixed">Mixed</option><option value="communication">Communication</option></select></div><div className="mt-5 overflow-x-auto"><table className="w-full min-w-[800px] text-left text-sm"><thead className="border-b border-white/10 text-xs uppercase tracking-wider text-slate-400"><tr><th className="p-3">Student</th><th className="p-3">Technology</th><th className="p-3">Mode</th><th className="p-3">Score</th><th className="p-3">Communication</th><th className="p-3">Problem solving</th><th className="p-3">Date</th></tr></thead><tbody>{reports.map((report) => <tr key={report._id} className="border-b border-white/5"><td className="p-3"><p>{report.studentName}</p><p className="text-xs text-slate-500">{report.studentEmail}</p></td><td className="p-3">{report.technology}</td><td className="p-3 capitalize">{report.mode.replace("_", " ")}</td><td className="p-3 font-semibold">{report.overallScore}</td><td className="p-3">{report.communicationScore || "—"}</td><td className="p-3">{report.problemSolvingScore || "—"}</td><td className="p-3 text-slate-400">{new Date(report.createdAt).toLocaleDateString()}</td></tr>)}</tbody></table>{reports.length === 0 ? <p className="py-8 text-center text-sm text-slate-500">No reports match these filters.</p> : null}</div></section>
 

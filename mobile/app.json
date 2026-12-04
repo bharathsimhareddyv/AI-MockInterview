@@ -1,0 +1,59 @@
+{
+  "expo": {
+    "name": "AI Interview Studio",
+    "slug": "ai-interview-studio",
+    "scheme": "aiinterview",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Allow AI Interview Studio to use your microphone for live practice.",
+          "speechRecognitionPermission": "Allow AI Interview Studio to transcribe your interview answers."
+        }
+      ]
+    ],
+    "splash": {
+      "backgroundColor": "#151310",
+      "image": "./assets/icon.png",
+      "resizeMode": "contain"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSSpeechRecognitionUsageDescription": "Allow AI Interview Studio to transcribe your interview answers.",
+        "NSMicrophoneUsageDescription": "Allow AI Interview Studio to use your microphone for live practice."
+      }
+    },
+    "android": {
+      "package": "com.aimockinterview.studio",
+      "adaptiveIcon": {
+        "backgroundColor": "#CBD0D4",
+        "foregroundImage": "./assets/icon.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/icon.png"
+    },
+    "extra": {
+      "router": {
+        "origin": false,
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "f26ce8ee-058b-4707-9217-e2df5bb666e2"
+      }
+    }
+  }
+}

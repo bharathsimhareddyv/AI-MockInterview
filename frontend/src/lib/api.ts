@@ -186,12 +186,30 @@ export function getAdminReports(token: string, filters: { technology?: string; m
   return apiFetch<{ reports: AdminReport[] }>(`/api/admin/reports${params.toString() ? `?${params}` : ""}`, { token });
 }
 
-export function getAdminProvider(token: string) {
-  return apiFetch<{ provider: "gemini" | "nvidia"; geminiConfigured: boolean; nvidiaConfigured: boolean }>("/api/admin/provider", { token });
+export interface AdminProviderSettings {
+  provider: "gemini" | "nvidia";
+  geminiConfigured: boolean;
+  nvidiaConfigured: boolean;
+  geminiKeyHint: string;
+  nvidiaKeyHint: string;
+  geminiTextModel: string;
+  geminiLiveModel: string;
+  nvidiaTextModel: string;
 }
 
-export function setAdminProvider(token: string, provider: "gemini" | "nvidia") {
-  return apiFetch<{ provider: "gemini" | "nvidia" }>("/api/admin/provider", { method: "PUT", token, body: { provider } });
+export function getAdminProvider(token: string) {
+  return apiFetch<AdminProviderSettings>("/api/admin/provider", { token });
+}
+
+export function setAdminProvider(token: string, settings: {
+  provider?: "gemini" | "nvidia";
+  geminiApiKey?: string;
+  nvidiaApiKey?: string;
+  geminiTextModel?: string;
+  geminiLiveModel?: string;
+  nvidiaTextModel?: string;
+}) {
+  return apiFetch<{ provider: "gemini" | "nvidia"; geminiConfigured: boolean; nvidiaConfigured: boolean }>("/api/admin/provider", { method: "PUT", token, body: settings });
 }
 
 export async function downloadAdminReports(token: string, filters: { technology?: string; mode?: string } = {}) {

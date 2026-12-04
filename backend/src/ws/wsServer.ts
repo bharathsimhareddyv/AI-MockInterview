@@ -10,7 +10,7 @@ import { ClientWsMessage, ServerWsMessage } from "@ai-interview/shared";
 import { AppConfig, Interview, MaterialChunk, TechProgress, Transcript, User } from "../models";
 import { verifyAccessToken } from "../lib/jwt";
 import { env } from "../lib/env";
-import { generateChatReply, getGeminiClient, getRuntimePrimaryProvider, normalizeToEnglish, setRuntimePrimaryProvider, type ChatTurnMessage } from "../services/aiProvider";
+import { generateChatReply, getGeminiClient, getGeminiLiveModel, getRuntimeAiSettings, getRuntimePrimaryProvider, loadRuntimeAiSettings, normalizeToEnglish, setRuntimePrimaryProvider, type ChatTurnMessage } from "../services/aiProvider";
 import { appendTranscript, buildTechProgressSummary } from "../services/interviewService";
 
 const PROACTIVE_ROTATE_MS = 8 * 60_000; // Reconnect proactively before Live session timeout
@@ -186,7 +186,7 @@ async function handleMessage(ws: WebSocket, ctx: WsClientContext, raw: RawData, 
     }
 
     if (!ctx.geminiSession || ctx.isReconnectingGemini) {
-      if (env.NVIDIA_API_KEY) {
+      if (getRuntimeAiSettings().nvidiaApiKey) {
         await switchToChatFallback(ws, ctx, "Gemini Live reconnecting — answering with NVIDIA");
         await runFallbackChatTurn(ws, ctx);
         return;
@@ -368,12 +368,13 @@ async function startSession(ws: WebSocket, ctx: WsClientContext, msg: Extract<Cl
 
     const isResuming = Boolean(ctx.resumptionHandle) || ctx.transcriptSeq > 0;
     const savedProvider = await AppConfig.findOne({ key: "aiPrimaryProvider" }).lean();
+    await loadRuntimeAiSettings();
     if (savedProvider?.value === "gemini" || savedProvider?.value === "nvidia") {
       setRuntimePrimaryProvider(savedProvider.value as "gemini" | "nvidia");
     }
     const preferNvidia = getRuntimePrimaryProvider() === "nvidia" || !getGeminiClient();
 
-    if (preferNvidia && env.NVIDIA_API_KEY) {
+    if (preferNvidia && getRuntimeAiSettings().nvidiaApiKey) {
       ctx.providerMode = "chat_tts";
     } else {
       try {
@@ -389,7 +390,7 @@ async function startSession(ws: WebSocket, ctx: WsClientContext, msg: Extract<Cl
         ctx.geminiSession = session;
         ctx.providerMode = "live_audio";
       } catch (liveErr) {
-        if (!env.NVIDIA_API_KEY) throw liveErr;
+        if (!getRuntimeAiSettings().nvidiaApiKey) throw liveErr;
         console.warn("[AI Failover] Gemini Live failed on start; falling back to NVIDIA:", liveErr);
         ctx.providerMode = "chat_tts";
       }
@@ -494,7 +495,7 @@ async function openGeminiSession(ws: WebSocket, ctx: WsClientContext): Promise<S
 
   let sessionRef: Session | null = null;
   const session = await ai.live.connect({
-    model: env.GEMINI_LIVE_MODEL,
+    model: getGeminiLiveModel(),
     config: {
       responseModalities: [Modality.AUDIO],
       systemInstruction: ctx.systemInstruction,
@@ -601,7 +602,7 @@ async function proactiveReconnectGemini(ws: WebSocket, ctx: WsClientContext, rea
 function scheduleGeminiReconnect(ws: WebSocket, ctx: WsClientContext, reason: string): void {
   if (ctx.closed || ctx.endRequested || ctx.superseded || ctx.isReconnectingGemini) return;
   if (ctx.geminiReconnectAttempt >= MAX_GEMINI_RECONNECT_ATTEMPTS) {
-    if (env.NVIDIA_API_KEY) {
+    if (getRuntimeAiSettings().nvidiaApiKey) {
       void switchToChatFallback(ws, ctx, `Gemini Live disconnected (${reason}) — switched to NVIDIA fallback`);
       return;
     }

@@ -10,6 +10,7 @@ import { createApp } from "./app";
 import { createWsServer } from "./ws/wsServer";
 import { connectDb } from "./lib/db";
 import { env } from "./lib/env";
+import { loadRuntimeAiSettings } from "./services/aiProvider";
 
 async function main() {
   // 1. Validate environment variables early – fail fast if misconfigured
@@ -17,6 +18,7 @@ async function main() {
 
   // 2. Connect to MongoDB Atlas
   await connectDb();
+  await loadRuntimeAiSettings();
 
   // 3. Build Express app
   const app = createApp();

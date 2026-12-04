@@ -14,6 +14,7 @@ Real-time voice interview practice and mentor classes with Bharath, an AI-powere
 ## Repository layout
 
 - `frontend/` — browser application, auth, setup, live interview, avatar, dashboard, reports, and admin UI
+- `mobile/` — Expo Android app for student auth, dashboard, topic profile, mentor/interview sessions, voice-enabled chat, and reports
 - `backend/` — REST API, MongoDB models/services, Cloudinary integration, Gemini planner/evaluator/Live proxy
 - `shared/` — shared user, session, report, and WebSocket contracts
 
@@ -66,6 +67,8 @@ pnpm dev:frontend
 ```
 
 Open `http://localhost:3000`. The backend health endpoint is `http://localhost:4000/health`; the live WebSocket is `ws://localhost:4000/ws/interview`.
+
+To run the mobile app, use `pnpm --filter mobile start`. See [mobile/README.md](./mobile/README.md) for student feature coverage and the EAS APK build steps.
 
 ## Verification
 

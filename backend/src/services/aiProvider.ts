@@ -6,9 +6,32 @@
 
 import { GoogleGenAI, type FunctionDeclaration } from "@google/genai";
 import { z } from "zod";
+import crypto from "crypto";
+import { AppConfig } from "../models";
 import { env } from "../lib/env";
 
 export type AiProviderName = "gemini" | "nvidia";
+
+export interface RuntimeAiSettings {
+  geminiApiKey: string;
+  geminiTextModel: string;
+  geminiLiveModel: string;
+  nvidiaApiKey: string;
+  nvidiaBaseUrl: string;
+  nvidiaTextModel: string;
+}
+
+const AI_SETTINGS_KEY = "aiProviderSettings";
+const encryptionKey = crypto.createHash("sha256").update(env.JWT_SECRET).digest();
+const defaultRuntimeSettings: RuntimeAiSettings = {
+  geminiApiKey: env.GEMINI_API_KEY?.trim() ?? "",
+  geminiTextModel: env.GEMINI_TEXT_MODEL,
+  geminiLiveModel: env.GEMINI_LIVE_MODEL,
+  nvidiaApiKey: env.NVIDIA_API_KEY?.trim() ?? "",
+  nvidiaBaseUrl: env.NVIDIA_BASE_URL,
+  nvidiaTextModel: env.NVIDIA_TEXT_MODEL,
+};
+let runtimeSettings: RuntimeAiSettings = { ...defaultRuntimeSettings };
 
 let runtimePrimaryProvider: AiProviderName | null = null;
 
@@ -36,17 +59,86 @@ export interface ChatReplyResult {
   toolCalls: ChatToolCall[];
 }
 
-const geminiClient = env.GEMINI_API_KEY ? new GoogleGenAI({ apiKey: env.GEMINI_API_KEY }) : null;
+let geminiClient = runtimeSettings.geminiApiKey ? new GoogleGenAI({ apiKey: runtimeSettings.geminiApiKey }) : null;
+
+function encryptSecret(value: string): string {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", encryptionKey, iv);
+  const encrypted = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
+  return `v1:${iv.toString("base64url")}:${cipher.getAuthTag().toString("base64url")}:${encrypted.toString("base64url")}`;
+}
+
+function decryptSecret(value: unknown): string {
+  if (typeof value !== "string" || !value) return "";
+  if (!value.startsWith("v1:")) return value;
+  try {
+    const [, ivText, tagText, encryptedText] = value.split(":");
+    const decipher = crypto.createDecipheriv("aes-256-gcm", encryptionKey, Buffer.from(ivText, "base64url"));
+    decipher.setAuthTag(Buffer.from(tagText, "base64url"));
+    return Buffer.concat([decipher.update(Buffer.from(encryptedText, "base64url")), decipher.final()]).toString("utf8");
+  } catch {
+    return "";
+  }
+}
+
+function applyRuntimeSettings(next: RuntimeAiSettings): void {
+  runtimeSettings = { ...next };
+  geminiClient = runtimeSettings.geminiApiKey ? new GoogleGenAI({ apiKey: runtimeSettings.geminiApiKey }) : null;
+}
+
+export async function loadRuntimeAiSettings(): Promise<RuntimeAiSettings> {
+  const saved = await AppConfig.findOne({ key: AI_SETTINGS_KEY }).lean();
+  if (saved?.value && typeof saved.value === "object") {
+    const value = saved.value as Record<string, unknown>;
+    applyRuntimeSettings({
+      geminiApiKey: decryptSecret(value.geminiApiKey) || defaultRuntimeSettings.geminiApiKey,
+      geminiTextModel: typeof value.geminiTextModel === "string" && value.geminiTextModel ? value.geminiTextModel : defaultRuntimeSettings.geminiTextModel,
+      geminiLiveModel: typeof value.geminiLiveModel === "string" && value.geminiLiveModel ? value.geminiLiveModel : defaultRuntimeSettings.geminiLiveModel,
+      nvidiaApiKey: decryptSecret(value.nvidiaApiKey) || defaultRuntimeSettings.nvidiaApiKey,
+      nvidiaBaseUrl: typeof value.nvidiaBaseUrl === "string" && value.nvidiaBaseUrl ? value.nvidiaBaseUrl : defaultRuntimeSettings.nvidiaBaseUrl,
+      nvidiaTextModel: typeof value.nvidiaTextModel === "string" && value.nvidiaTextModel ? value.nvidiaTextModel : defaultRuntimeSettings.nvidiaTextModel,
+    });
+  }
+  return { ...runtimeSettings };
+}
+
+export async function updateRuntimeAiSettings(input: Partial<RuntimeAiSettings>): Promise<RuntimeAiSettings> {
+  const next = { ...runtimeSettings, ...input };
+  await AppConfig.findOneAndUpdate(
+    { key: AI_SETTINGS_KEY },
+    {
+      value: {
+        geminiApiKey: next.geminiApiKey ? encryptSecret(next.geminiApiKey) : "",
+        geminiTextModel: next.geminiTextModel,
+        geminiLiveModel: next.geminiLiveModel,
+        nvidiaApiKey: next.nvidiaApiKey ? encryptSecret(next.nvidiaApiKey) : "",
+        nvidiaBaseUrl: next.nvidiaBaseUrl,
+        nvidiaTextModel: next.nvidiaTextModel,
+      },
+    },
+    { upsert: true, new: true },
+  );
+  applyRuntimeSettings(next);
+  return { ...runtimeSettings };
+}
+
+export function getRuntimeAiSettings(): RuntimeAiSettings {
+  return { ...runtimeSettings };
+}
 
 export function getGeminiClient(): GoogleGenAI | null {
   return geminiClient;
+}
+
+export function getGeminiLiveModel(): string {
+  return runtimeSettings.geminiLiveModel;
 }
 
 export function getProviderOrder(preferred?: AiProviderName): AiProviderName[] {
   const first = preferred ?? getRuntimePrimaryProvider();
   const candidates: AiProviderName[] = first === "nvidia" ? ["nvidia", "gemini"] : ["gemini", "nvidia"];
   return candidates.filter((provider) =>
-    provider === "gemini" ? Boolean(env.GEMINI_API_KEY?.trim()) : Boolean(env.NVIDIA_API_KEY?.trim()),
+    provider === "gemini" ? Boolean(runtimeSettings.geminiApiKey) : Boolean(runtimeSettings.nvidiaApiKey),
   );
 }
 
@@ -59,15 +151,15 @@ function stripJsonFences(raw: string): string {
 }
 
 async function callNvidiaChat(body: Record<string, unknown>): Promise<any> {
-  if (!env.NVIDIA_API_KEY) {
+  if (!runtimeSettings.nvidiaApiKey) {
     throw new Error("NVIDIA_API_KEY is not configured");
   }
-  const baseUrl = env.NVIDIA_BASE_URL.replace(/\/+$/, "");
+  const baseUrl = runtimeSettings.nvidiaBaseUrl.replace(/\/+$/, "");
   const response = await fetch(`${baseUrl}/chat/completions`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${env.NVIDIA_API_KEY}`,
+      Authorization: `Bearer ${runtimeSettings.nvidiaApiKey}`,
     },
     body: JSON.stringify(body),
   });
@@ -183,7 +275,7 @@ export async function generateStructuredJson<T>(options: {
       if (provider === "gemini") {
         if (!geminiClient) throw new Error("Gemini client not initialized");
         const response = await geminiClient.models.generateContent({
-          model: env.GEMINI_TEXT_MODEL,
+          model: runtimeSettings.geminiTextModel,
           contents: options.prompt,
           config: {
             responseMimeType: "application/json",
@@ -200,7 +292,7 @@ export async function generateStructuredJson<T>(options: {
       let payload: any;
       try {
         payload = await callNvidiaChat({
-          model: env.NVIDIA_TEXT_MODEL,
+          model: runtimeSettings.nvidiaTextModel,
           messages: [
             { role: "system", content: "Return strictly valid JSON matching the requested schema. Do not include markdown or extra text." },
             { role: "user", content: options.prompt },
@@ -214,7 +306,7 @@ export async function generateStructuredJson<T>(options: {
       } catch (schemaError) {
         console.warn("[AI] NVIDIA json_schema failed, retrying with json_object:", schemaError instanceof Error ? schemaError.message : schemaError);
         payload = await callNvidiaChat({
-          model: env.NVIDIA_TEXT_MODEL,
+          model: runtimeSettings.nvidiaTextModel,
           messages: [
             { role: "system", content: `Return strictly valid JSON only matching this schema: ${JSON.stringify(options.jsonSchema)}` },
             { role: "user", content: options.prompt },
@@ -257,15 +349,15 @@ export async function normalizeToEnglish(text: string): Promise<string> {
     try {
       if (provider === "gemini" && geminiClient) {
         const res = await geminiClient.models.generateContent({
-          model: env.GEMINI_TEXT_MODEL,
+          model: runtimeSettings.geminiTextModel,
           contents: prompt,
           config: { temperature: 0 },
         });
         const out = res.text?.trim();
         if (out) return `${leadingSpace}${out}${trailingSpace}`;
-      } else if (provider === "nvidia" && env.NVIDIA_API_KEY) {
+      } else if (provider === "nvidia" && runtimeSettings.nvidiaApiKey) {
         const payload = await callNvidiaChat({
-          model: env.NVIDIA_TEXT_MODEL,
+          model: runtimeSettings.nvidiaTextModel,
           messages: [{ role: "user", content: prompt }],
           temperature: 0,
           max_tokens: 120,
@@ -323,7 +415,7 @@ export async function generateChatReply(options: {
         );
 
         const payload = await callNvidiaChat({
-          model: env.NVIDIA_TEXT_MODEL,
+          model: runtimeSettings.nvidiaTextModel,
           messages,
           temperature: 0.6,
           ...(openAiTools?.length
@@ -357,7 +449,7 @@ export async function generateChatReply(options: {
         parts: [{ text: turn.text }],
       }));
       const response = await geminiClient.models.generateContent({
-        model: env.GEMINI_TEXT_MODEL,
+        model: runtimeSettings.geminiTextModel,
         contents,
         config: {
           systemInstruction: `${options.systemInstruction}\n\nKeep your reply conversational and concise (2-4 short sentences) without markdown formatting.`,
@@ -397,15 +489,15 @@ async function normalizeToEnglishDuplicate(text: string): Promise<string> {
     try {
       if (provider === "gemini" && geminiClient) {
         const res = await geminiClient.models.generateContent({
-          model: env.GEMINI_TEXT_MODEL,
+        model: runtimeSettings.geminiTextModel,
           contents: prompt,
           config: { temperature: 0 },
         });
         const out = res.text?.trim();
         if (out) return `${leadingSpace}${out}${trailingSpace}`;
-      } else if (provider === "nvidia" && env.NVIDIA_API_KEY) {
+      } else if (provider === "nvidia" && runtimeSettings.nvidiaApiKey) {
         const payload = await callNvidiaChat({
-          model: env.NVIDIA_TEXT_MODEL,
+          model: runtimeSettings.nvidiaTextModel,
           messages: [{ role: "user", content: prompt }],
           temperature: 0,
           max_tokens: 120,

@@ -4,8 +4,7 @@ import { authenticate, requireRole } from "../middleware/auth";
 import { AppConfig, Asset, Interview, Report, Technology, User } from "../models";
 import { sanitize } from "../lib/sanitize";
 import { extractMaterialChunks } from "../services/materials";
-import { env } from "../lib/env";
-import { getRuntimePrimaryProvider, setRuntimePrimaryProvider, type AiProviderName } from "../services/aiProvider";
+import { getRuntimeAiSettings, getRuntimePrimaryProvider, loadRuntimeAiSettings, setRuntimePrimaryProvider, updateRuntimeAiSettings, type AiProviderName } from "../services/aiProvider";
 
 export const adminRouter = Router();
 adminRouter.use(authenticate, requireRole("admin"));
@@ -108,20 +107,47 @@ adminRouter.get("/reports/export", async (req, res) => {
 });
 
 adminRouter.get("/provider", async (_req, res) => {
+  await loadRuntimeAiSettings();
   const saved = await AppConfig.findOne({ key: "aiPrimaryProvider" }).lean();
   const provider = saved?.value === "gemini" || saved?.value === "nvidia" ? saved.value : getRuntimePrimaryProvider();
-  res.json({ provider, geminiConfigured: Boolean(env.GEMINI_API_KEY?.trim()), nvidiaConfigured: Boolean(env.NVIDIA_API_KEY?.trim()) });
+  const settings = getRuntimeAiSettings();
+  const mask = (key: string) => key ? `••••${key.slice(-4)}` : "";
+  res.json({
+    provider,
+    geminiConfigured: Boolean(settings.geminiApiKey),
+    nvidiaConfigured: Boolean(settings.nvidiaApiKey),
+    geminiKeyHint: mask(settings.geminiApiKey),
+    nvidiaKeyHint: mask(settings.nvidiaApiKey),
+    geminiTextModel: settings.geminiTextModel,
+    geminiLiveModel: settings.geminiLiveModel,
+    nvidiaTextModel: settings.nvidiaTextModel,
+  });
 });
 
 adminRouter.put("/provider", async (req, res) => {
-  const parsed = z.object({ provider: z.enum(["gemini", "nvidia"]) }).safeParse(sanitize(req.body as unknown));
-  if (!parsed.success) { res.status(400).json({ error: "Provider must be gemini or nvidia" }); return; }
-  const provider = parsed.data.provider as AiProviderName;
-  if (provider === "gemini" && !env.GEMINI_API_KEY?.trim()) { res.status(400).json({ error: "Gemini API key is not configured" }); return; }
-  if (provider === "nvidia" && !env.NVIDIA_API_KEY?.trim()) { res.status(400).json({ error: "NVIDIA API key is not configured" }); return; }
+  const parsed = z.object({
+    provider: z.enum(["gemini", "nvidia"]).optional(),
+    geminiApiKey: z.string().max(500).optional(),
+    nvidiaApiKey: z.string().max(500).optional(),
+    geminiTextModel: z.string().min(1).max(200).optional(),
+    geminiLiveModel: z.string().min(1).max(200).optional(),
+    nvidiaTextModel: z.string().min(1).max(200).optional(),
+  }).safeParse(sanitize(req.body as unknown));
+  if (!parsed.success) { res.status(400).json({ error: "Invalid provider settings" }); return; }
+  const current = await loadRuntimeAiSettings();
+  const provider = (parsed.data.provider ?? getRuntimePrimaryProvider()) as AiProviderName;
+  const nextSettings = await updateRuntimeAiSettings({
+    geminiApiKey: parsed.data.geminiApiKey?.trim() || current.geminiApiKey,
+    nvidiaApiKey: parsed.data.nvidiaApiKey?.trim() || current.nvidiaApiKey,
+    geminiTextModel: parsed.data.geminiTextModel?.trim() || current.geminiTextModel,
+    geminiLiveModel: parsed.data.geminiLiveModel?.trim() || current.geminiLiveModel,
+    nvidiaTextModel: parsed.data.nvidiaTextModel?.trim() || current.nvidiaTextModel,
+  });
+  if (provider === "gemini" && !nextSettings.geminiApiKey) { res.status(400).json({ error: "Gemini API key is not configured" }); return; }
+  if (provider === "nvidia" && !nextSettings.nvidiaApiKey) { res.status(400).json({ error: "NVIDIA API key is not configured" }); return; }
   await AppConfig.findOneAndUpdate({ key: "aiPrimaryProvider" }, { value: provider }, { upsert: true, new: true });
   setRuntimePrimaryProvider(provider);
-  res.json({ provider });
+  res.json({ provider, geminiConfigured: Boolean(nextSettings.geminiApiKey), nvidiaConfigured: Boolean(nextSettings.nvidiaApiKey) });
 });
 
 adminRouter.patch("/students/:id/quota", async (req, res) => {
