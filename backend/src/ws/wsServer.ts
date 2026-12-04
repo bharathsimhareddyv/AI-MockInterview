@@ -18,6 +18,7 @@ const PROACTIVE_ROTATE_MS = 8 * 60_000; // Reconnect proactively before Live ses
 const MAX_GEMINI_RECONNECT_ATTEMPTS = 8;
 const RECONNECT_BASE_DELAY_MS = 1_000;
 const RECONNECT_MAX_DELAY_MS = 15_000;
+const MAX_CONCURRENT_LIVE_SESSIONS = 200;
 
 type InterviewerChoice = "panel" | "male" | "female";
 
@@ -101,6 +102,7 @@ function mayEndNow(ctx: WsClientContext): boolean {
 }
 
 const activeUsers = new Map<string, { ws: WebSocket; ctx: WsClientContext }>();
+const activeSessionSlots = new Set<WsClientContext>();
 const promptCandidates = [
   path.join(__dirname, "../../prompts/bharath.md"),
   path.join(__dirname, "../../../../backend/prompts/bharath.md"),
@@ -354,14 +356,28 @@ async function startSession(ws: WebSocket, ctx: WsClientContext, msg: Extract<Cl
       }
     }
 
+    if (!activeSessionSlots.has(ctx)) {
+      if (activeSessionSlots.size >= MAX_CONCURRENT_LIVE_SESSIONS) {
+        sendError(ws, "SERVER_CAPACITY", "The live mentor is at capacity. Please try again shortly.");
+        ws.close(1013, "Live mentor at capacity");
+        return;
+      }
+      activeSessionSlots.add(ctx);
+    }
+
     const reserved = interview.status === "live" ? user : await User.findOneAndUpdate(
       { _id: jwt.sub, monthlyMinutesUsed: user.monthlyMinutesUsed, $expr: { $lte: [{ $add: ["$monthlyMinutesUsed", interview.durationMin] }, "$monthlyMinutesQuota"] } },
       { $inc: { monthlyMinutesUsed: interview.durationMin } },
       { new: true },
     ).lean();
     if (!reserved) {
+      activeSessionSlots.delete(ctx);
       sendError(ws, "QUOTA_EXCEEDED", "Your monthly interview-minute quota is exhausted");
       ws.close(1008, "Quota exceeded");
+      return;
+    }
+    if (ctx.closed || ws.readyState !== WebSocket.OPEN) {
+      activeSessionSlots.delete(ctx);
       return;
     }
 
@@ -530,6 +546,7 @@ async function startSession(ws: WebSocket, ctx: WsClientContext, msg: Extract<Cl
       }
     }
   } catch (error) {
+    activeSessionSlots.delete(ctx);
     console.error("[SessionStart] Failed:", error);
     sendError(ws, "SESSION_START_FAILED", error instanceof Error ? error.message : "Could not start live session");
     ws.close(1011, "Session start failed");
@@ -942,6 +959,7 @@ async function flushTranscript(ctx: WsClientContext): Promise<void> {
 async function cleanup(ws: WebSocket, ctx: WsClientContext): Promise<void> {
   if (ctx.closed) return;
   ctx.closed = true;
+  activeSessionSlots.delete(ctx);
 
   // Remove from activeUsers synchronously so fast StrictMode remounts or refreshes are never blocked.
   if (ctx.userId && activeUsers.get(ctx.userId)?.ws === ws) {
