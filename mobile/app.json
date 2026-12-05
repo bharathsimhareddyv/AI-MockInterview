@@ -3,10 +3,10 @@
     "name": "AI Mentor Studio",
     "slug": "ai-interview-studio",
     "scheme": "aiinterview",
-    "version": "1.3.0",
+    "version": "1.4.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "light",
     "plugins": [
       "expo-router",
       "expo-secure-store",
@@ -21,7 +21,7 @@
       "expo-asset"
     ],
     "splash": {
-      "backgroundColor": "#0B1020",
+      "backgroundColor": "#F5F1EC",
       "image": "./assets/icon.png",
       "resizeMode": "contain"
     },
@@ -34,9 +34,9 @@
     },
     "android": {
       "package": "com.aimockinterview.studio",
-      "versionCode": 4,
+      "versionCode": 6,
       "adaptiveIcon": {
-        "backgroundColor": "#0B1020",
+        "backgroundColor": "#F5F1EC",
         "foregroundImage": "./assets/icon.png"
       },
       "predictiveBackGestureEnabled": false,

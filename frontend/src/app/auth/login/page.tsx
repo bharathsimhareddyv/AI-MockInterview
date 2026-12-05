@@ -79,7 +79,7 @@ export default function LoginPage() {
   }
 
   return (
-    <AuthFrame persona="male" stageCaption="Bharath is ready when you are. Pick up where you left off.">
+    <AuthFrame persona="male" stageCaption="Avik is ready when you are. Pick up where you left off.">
       <h1 className="text-[28px] font-bold leading-tight">Welcome back</h1>
       <p className="mt-1.5 text-sm text-taupe">Sign in to continue your interview practice.</p>
 

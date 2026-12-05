@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RouteGuard } from "@/components/auth/RouteGuard";
-import { type AvatarState } from "@/components/avatar/AvatarPlayer";
+import { type AvatarState } from "@/components/avatar/MentorStage";
 import { MentorStage, type InterviewerMode } from "@/components/avatar/MentorStage";
 import { Logo } from "@/components/brand/Brand";
 import { useAuth } from "@/contexts/AuthContext";
@@ -288,7 +288,7 @@ function LiveInterview() {
             if (interviewerModeRef.current === "female") nextSpeaker = 1;
             else nextSpeaker = 0;
           }
-          const speakerName = role === "assistant" ? (nextSpeaker === 1 ? "Bhargavi" : "Bharath") : undefined;
+          const speakerName = role === "assistant" ? (nextSpeaker === 1 ? "Arvi" : "Avik") : undefined;
           return [...current, { role, speakerName, text: chunkText, at: Date.now() }];
         });
         if (role === "assistant") setAvatarState("speaking");
@@ -708,7 +708,7 @@ function LiveInterview() {
                 </div>
 
                 <div className="flex items-center justify-between gap-2 text-xs text-[#C7D2FE]">
-                  <label htmlFor="bharath-volume" className="font-medium">
+                  <label htmlFor="avik-volume" className="font-medium">
                     Speaker {playbackMuted ? "Muted" : `${Math.round(volume * 100)}%`}
                   </label>
                   <div className="flex items-center gap-3">
@@ -732,7 +732,7 @@ function LiveInterview() {
                   </div>
                 </div>
                 <input
-                  id="bharath-volume"
+                  id="avik-volume"
                   type="range"
                   min={0}
                   max={1}
@@ -917,7 +917,7 @@ function LiveInterview() {
                           {isAssistant ? (
                             <div
                               className={`mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                                label === "Bhargavi"
+                                label === "Arvi"
                                   ? "bg-[#22D3EE] text-[#0B1020]"
                                   : "bg-[#8B5CF6] text-[#0B1020]"
                               }`}
@@ -1032,7 +1032,7 @@ function LiveInterview() {
                     </ul>
                   ) : (
                     <div className="flex h-full items-center justify-center text-center text-sm text-[#6B7699]">
-                      Coaching points, summaries, and phrasing tips from Bharath or Bhargavi will appear here.
+                      Coaching points, summaries, and phrasing tips from Avik or Arvi will appear here.
                     </div>
                   )}
                 </div>

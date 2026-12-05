@@ -106,7 +106,7 @@ export async function saveVoicePrefs(next: VoicePrefs) {
 /**
  * Resolves the voice + pitch for a mentor. When the phone only has one voice
  * (or both mentors resolve to the same one) the pitch gap is widened so
- * Bharath and Bhargavi still sound clearly different.
+ * Avik and Arvi still sound clearly different.
  */
 export async function resolveVoice(gender: InterviewerGender) {
   const [voices, prefs] = await Promise.all([getVoices(), loadVoicePrefs()]);
@@ -185,7 +185,7 @@ function speakOne(text: string, gender: InterviewerGender, generation: number, c
   });
 }
 
-/** Speaks one line as Bharath (male) or Bhargavi (female). */
+/** Speaks one line as Avik (male) or Arvi (female). */
 export async function speakAsInterviewer(
   text: string,
   gender: InterviewerGender,
@@ -213,7 +213,8 @@ export async function speakSequence(segments: SpeechSegment[], callbacks: Sequen
   if (generation === speakGeneration) callbacks.onDone?.();
 }
 
-const SPEAKER_LABEL = /^\s*\**\s*(Bharath|Bhargavi)\s*\**\s*[:：-]\s*/i;
+// Older transcripts used the previous names, so accept them too.
+const SPEAKER_LABEL = /^\s*\**\s*(Avik|Arvi|Bharath|Bhargavi)\s*\**\s*[:：-]\s*/i;
 
 /** Removes markdown symbols that sound odd when read aloud. */
 export function cleanForSpeech(text: string) {
@@ -225,8 +226,8 @@ export function cleanForSpeech(text: string) {
 }
 
 /**
- * Splits a reply into Bharath / Bhargavi segments.
- * - Lines labelled "Bharath:" / "Bhargavi:" keep their speaker.
+ * Splits a reply into Avik / Arvi segments.
+ * - Lines labelled "Avik:" / "Arvi:" keep their speaker.
  * - Unlabelled panel replies alternate speakers paragraph by paragraph, or
  *   every two sentences for a single long paragraph, so both mentors talk.
  * - Single-mentor sessions always use that mentor.
@@ -253,7 +254,7 @@ export function splitIntoSegments(text: string, mode: "panel" | InterviewerGende
     let current: InterviewerGender = startWith;
     for (const line of lines) {
       const match = line.match(SPEAKER_LABEL);
-      if (match) current = /bhargavi/i.test(match[1]) ? "female" : "male";
+      if (match) current = /^(arvi|bhargavi)$/i.test(match[1]) ? "female" : "male";
       push(current, line.replace(SPEAKER_LABEL, ""));
     }
     return segments;

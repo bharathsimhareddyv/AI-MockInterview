@@ -3,7 +3,7 @@ import React, { useState } from "react";
 import { Text } from "react-native";
 import { apiFetch } from "@/lib/api";
 import { Button, Card, Field, Notice, Page, Title } from "@/components/ui";
-import { colors } from "@/theme";
+import { colors, fonts } from "@/theme";
 
 export default function ForgotPasswordScreen() {
   const [email, setEmail] = useState("");
@@ -40,7 +40,7 @@ export default function ForgotPasswordScreen() {
         <Button title="Send reset link" onPress={() => void submit()} loading={busy} disabled={!email.trim()} />
       </Card>
       <Text style={{ textAlign: "center" }}>
-        <Link href="/(auth)/login" style={{ color: colors.copper, fontWeight: "800" }}>Back to sign in</Link>
+        <Link href="/(auth)/login" style={{ color: colors.copper, fontFamily: fonts.heading }}>Back to sign in</Link>
       </Text>
     </Page>
   );

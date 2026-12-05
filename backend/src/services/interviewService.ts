@@ -305,7 +305,7 @@ export async function deleteAccount(userId: string): Promise<void> {
 // ─── buildTechProgressSummary ────────────────────────────────────────────────
 
 /**
- * Builds the human-readable progress string injected into Bharath's prompt.
+ * Builds the human-readable progress string injected into Avik's prompt.
  * Example: "Java: 72/100 improving, SQL: 55/100 weak: joins, indexing"
  */
 export async function buildTechProgressSummary(

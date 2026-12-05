@@ -1,10 +1,7 @@
 import * as Haptics from "expo-haptics";
-import { LinearGradient } from "expo-linear-gradient";
 import React from "react";
 import {
   ActivityIndicator,
-  Animated,
-  Easing,
   Image,
   Pressable,
   ScrollView,
@@ -12,59 +9,19 @@ import {
   Text,
   TextInput,
   type TextInputProps,
-  useWindowDimensions,
   View,
   type ViewProps,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { APP_NAME, colors, gradients, page } from "@/theme";
+import { APP_NAME, colors, fonts, page } from "@/theme";
 
 export function tap() {
   void Haptics.selectionAsync().catch(() => undefined);
 }
 
-function DriftingGlow({ color, size, opacity, from, to, duration }: { color: string; size: number; opacity: number; from: { x: number; y: number }; to: { x: number; y: number }; duration: number }) {
-  const drift = React.useRef(new Animated.Value(0)).current;
-  React.useEffect(() => {
-    const loop = Animated.loop(Animated.sequence([
-      Animated.timing(drift, { toValue: 1, duration, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-      Animated.timing(drift, { toValue: 0, duration, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-    ]));
-    loop.start();
-    return () => loop.stop();
-  }, [drift, duration]);
-  return (
-    <Animated.View
-      style={{
-        position: "absolute",
-        left: from.x,
-        top: from.y,
-        width: size,
-        height: size,
-        borderRadius: size / 2,
-        backgroundColor: color,
-        opacity,
-        transform: [
-          { translateX: drift.interpolate({ inputRange: [0, 1], outputRange: [0, to.x - from.x] }) },
-          { translateY: drift.interpolate({ inputRange: [0, 1], outputRange: [0, to.y - from.y] }) },
-          { scale: drift.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 1.12, 1] }) },
-        ],
-      }}
-    />
-  );
-}
-
-/** Slowly drifting aurora light behind every page. */
+/** Flat canvas behind every page (kept as a component so existing screens don't change). */
 export function Backdrop() {
-  const { width, height } = useWindowDimensions();
-  return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <LinearGradient colors={["#160F3A", "#0B1020", "#06172A"]} locations={[0, 0.55, 1]} style={StyleSheet.absoluteFill} />
-      <DriftingGlow color="#8B5CF6" size={300} opacity={0.17} from={{ x: width - 200, y: -150 }} to={{ x: width - 260, y: -90 }} duration={9000} />
-      <DriftingGlow color="#22D3EE" size={320} opacity={0.09} from={{ x: -170, y: height - 220 }} to={{ x: -110, y: height - 290 }} duration={11000} />
-      <DriftingGlow color="#EC4899" size={220} opacity={0.07} from={{ x: -120, y: height * 0.28 }} to={{ x: -60, y: height * 0.36 }} duration={13000} />
-    </View>
-  );
+  return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]} />;
 }
 
 /** The app logo (same image as the launcher icon), used everywhere. */
@@ -74,7 +31,7 @@ export function Logo({ size = 40 }: { size?: number }) {
       source={require("../../assets/icon.png")}
       resizeMode="cover"
       accessibilityLabel={APP_NAME}
-      style={{ width: size, height: size, borderRadius: size * 0.26, borderWidth: 1, borderColor: "#ffffff22" }}
+      style={{ width: size, height: size, borderRadius: size * 0.26, borderWidth: 1, borderColor: colors.border }}
     />
   );
 }
@@ -89,7 +46,6 @@ export function Page({ children, scroll = true, ...props }: React.PropsWithChild
   );
   return (
     <SafeAreaView style={page} {...props}>
-      <Backdrop />
       {content}
     </SafeAreaView>
   );
@@ -100,13 +56,12 @@ export function Brand({ size = 38, subtitle }: { size?: number; subtitle?: strin
     <View style={{ flexDirection: "row", alignItems: "center", gap: 10, flexShrink: 1 }}>
       <Logo size={size} />
       <View style={{ flexShrink: 1 }}>
-        <Text numberOfLines={1} style={{ color: colors.text, fontSize: size * 0.4, fontWeight: "900", letterSpacing: 0.3 }}>{APP_NAME}</Text>
-        {subtitle ? <Text style={{ color: colors.accent, fontSize: 10, fontWeight: "800", letterSpacing: 1.6 }}>{subtitle.toUpperCase()}</Text> : null}
+        <Text numberOfLines={1} style={{ color: colors.text, fontSize: size * 0.42, fontFamily: fonts.headingHeavy, letterSpacing: -0.2 }}>{APP_NAME}</Text>
+        {subtitle ? <Text style={{ color: colors.muted, fontSize: 10, fontFamily: fonts.bodySemibold, letterSpacing: 1.4 }}>{subtitle.toUpperCase()}</Text> : null}
       </View>
     </View>
   );
 }
-
 
 export function Title({ eyebrow, children, subtitle }: React.PropsWithChildren<{ eyebrow?: string; subtitle?: string }>) {
   return (
@@ -118,14 +73,8 @@ export function Title({ eyebrow, children, subtitle }: React.PropsWithChildren<{
   );
 }
 
-export function Card({ children, style, glow }: React.PropsWithChildren<{ style?: object; glow?: boolean }>) {
-  if (glow) {
-    return (
-      <LinearGradient colors={["#8B5CF666", "#22D3EE33", "#273256"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: 22, padding: 1.2 }}>
-        <View style={[styles.card, { borderWidth: 0, borderRadius: 21 }, style]}>{children}</View>
-      </LinearGradient>
-    );
-  }
+/** White card, 1px hairline border, no shadow. `glow` is kept for API compatibility (no visual glow). */
+export function Card({ children, style }: React.PropsWithChildren<{ style?: object; glow?: boolean }>) {
   return <View style={[styles.card, style]}>{children}</View>;
 }
 
@@ -146,40 +95,26 @@ export function Button({
   style?: object;
   icon?: string;
 }) {
-  const isGradient = variant === "primary" || variant === "danger";
-  const foreground = isGradient ? "#FFFFFF" : variant === "quiet" ? colors.copper : colors.text;
-  const label = loading ? <ActivityIndicator color={foreground} /> : (
-    <Text style={[styles.buttonText, { color: foreground }]}>{icon ? `${icon}  ` : ""}{title}</Text>
-  );
+  const filled = variant === "primary" || variant === "danger";
+  const foreground = filled ? colors.onInk : variant === "quiet" ? colors.accent : colors.text;
+  const background = variant === "primary" ? colors.primary : variant === "danger" ? colors.danger : variant === "quiet" ? "transparent" : colors.surface;
   return (
     <Pressable
       accessibilityRole="button"
       onPress={() => { tap(); onPress(); }}
       disabled={disabled || loading}
-      style={({ pressed }) => [{ opacity: disabled ? 0.45 : pressed ? 0.85 : 1, transform: [{ scale: pressed ? 0.98 : 1 }] }, style]}
+      style={({ pressed }) => [{ opacity: disabled ? 0.4 : pressed ? 0.86 : 1, transform: [{ scale: pressed ? 0.985 : 1 }] }, style]}
     >
-      {isGradient ? (
-        <LinearGradient
-          colors={variant === "danger" ? gradients.danger : gradients.brand}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 0.4 }}
-          style={[styles.button, { borderWidth: 0 }]}
-        >
-          {label}
-        </LinearGradient>
-      ) : (
-        <View style={[styles.button, {
-          backgroundColor: variant === "quiet" ? "transparent" : colors.surfaceRaised,
-          borderColor: variant === "quiet" ? "transparent" : colors.border,
-        }]}>
-          {label}
-        </View>
-      )}
+      <View style={[styles.button, { backgroundColor: background, borderColor: filled || variant === "quiet" ? "transparent" : colors.borderStrong }]}>
+        {loading ? <ActivityIndicator color={foreground} /> : (
+          <Text style={[styles.buttonText, { color: foreground }]}>{icon ? `${icon}  ` : ""}{title}</Text>
+        )}
+      </View>
     </Pressable>
   );
 }
 
-export function IconButton({ label, icon, onPress, active, tint = colors.copper, size = 44 }: { label: string; icon: string; onPress: () => void; active?: boolean; tint?: string; size?: number }) {
+export function IconButton({ label, icon, onPress, active, tint = colors.primary, size = 44 }: { label: string; icon: string; onPress: () => void; active?: boolean; tint?: string; size?: number }) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -191,13 +126,13 @@ export function IconButton({ label, icon, onPress, active, tint = colors.copper,
         borderRadius: size / 2.6,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: active ? `${tint}2E` : colors.surfaceRaised,
+        backgroundColor: active ? tint : colors.surface,
         borderWidth: 1,
         borderColor: active ? tint : colors.border,
         opacity: pressed ? 0.8 : 1,
       })}
     >
-      <Text style={{ color: active ? tint : colors.text, fontSize: size * 0.4 }}>{icon}</Text>
+      <Text style={{ color: active ? colors.onInk : colors.text, fontSize: size * 0.4 }}>{icon}</Text>
     </Pressable>
   );
 }
@@ -209,10 +144,10 @@ export function Field({ label, style, ...props }: TextInputProps & { label: stri
       <Text style={styles.label}>{label}</Text>
       <TextInput
         placeholderTextColor={colors.faint}
-        selectionColor={colors.primary}
+        selectionColor={colors.accent}
         onFocus={(event) => { setFocused(true); props.onFocus?.(event); }}
         onBlur={(event) => { setFocused(false); props.onBlur?.(event); }}
-        style={[styles.field, focused && { borderColor: colors.primary, backgroundColor: "#1E2748" }]}
+        style={[styles.field, focused && { borderColor: colors.text }]}
         {...props}
       />
     </View>
@@ -223,35 +158,45 @@ export function Pill({
   label,
   selected,
   onPress,
-  tint = colors.primary,
 }: {
   label: string;
   selected: boolean;
   onPress: () => void;
+  /** Kept for API compatibility; selected pills are always charcoal. */
   tint?: string;
 }) {
   return (
     <Pressable
       onPress={() => { tap(); onPress(); }}
-      style={[styles.pill, selected && { backgroundColor: `${tint}2E`, borderColor: tint }]}
+      style={[styles.pill, selected && { backgroundColor: colors.primary, borderColor: colors.primary }]}
     >
-      <Text style={[styles.pillText, selected && { color: colors.text }]}>{label}</Text>
+      <Text style={[styles.pillText, selected && { color: colors.onInk }]}>{label}</Text>
     </Pressable>
   );
 }
 
 export function Chip({ label, color = colors.accent }: { label: string; color?: string }) {
   return (
-    <View style={{ borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, backgroundColor: `${color}1F`, borderWidth: 1, borderColor: `${color}55` }}>
-      <Text style={{ color, fontSize: 10, fontWeight: "800", letterSpacing: 0.4 }}>{label}</Text>
+    <View style={{ alignSelf: "flex-start", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, backgroundColor: `${color}14`, borderWidth: 1, borderColor: `${color}33` }}>
+      <Text style={{ color, fontSize: 10, fontFamily: fonts.bodySemibold, letterSpacing: 0.5 }}>{label}</Text>
     </View>
   );
 }
 
-export function ProgressBar({ percent, colors: barColors = gradients.brand, height = 6 }: { percent: number; colors?: readonly [string, string, ...string[]]; height?: number }) {
+/** Mono score badge (0–100) with a band tone. */
+export function ScoreBadge({ score, size = "md" }: { score: number | null | undefined; size?: "sm" | "md" }) {
+  const tone = score == null ? colors.muted : score >= 70 ? colors.success : score >= 45 ? colors.warning : colors.danger;
   return (
-    <View style={{ height, backgroundColor: "#ffffff12", borderRadius: height, overflow: "hidden" }}>
-      <LinearGradient colors={barColors} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ width: `${Math.max(2, Math.min(100, percent))}%`, height }} />
+    <View style={{ minWidth: size === "sm" ? 38 : 46, alignItems: "center", borderRadius: 10, paddingHorizontal: 8, paddingVertical: size === "sm" ? 3 : 5, backgroundColor: `${tone}12`, borderWidth: 1, borderColor: `${tone}33` }}>
+      <Text style={{ color: tone, fontFamily: fonts.monoBold, fontSize: size === "sm" ? 12 : 15 }}>{score == null ? "—" : Math.round(score)}</Text>
+    </View>
+  );
+}
+
+export function ProgressBar({ percent, colors: barColors, height = 6 }: { percent: number; colors?: readonly [string, string, ...string[]]; height?: number }) {
+  return (
+    <View style={{ height, backgroundColor: colors.primarySoft, borderRadius: height, overflow: "hidden" }}>
+      <View style={{ width: `${Math.max(2, Math.min(100, percent))}%`, height, borderRadius: height, backgroundColor: barColors?.[0] ?? colors.primary }} />
     </View>
   );
 }
@@ -266,32 +211,32 @@ export function SectionTitle({ children, action }: React.PropsWithChildren<{ act
 }
 
 export function Notice({ children, tone = "error" }: React.PropsWithChildren<{ tone?: "error" | "success" | "info" }>) {
-  const color = tone === "error" ? colors.red : tone === "success" ? colors.green : colors.accent;
-  return <Text style={[styles.notice, { color, borderColor: `${color}55`, backgroundColor: `${color}14` }]}>{children}</Text>;
+  const color = tone === "error" ? colors.danger : tone === "success" ? colors.success : colors.accent;
+  return <Text style={[styles.notice, { color, borderColor: `${color}33`, backgroundColor: `${color}0F` }]}>{children}</Text>;
 }
 
 export const commonStyles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: 10 },
   spread: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
-  muted: { color: colors.muted, fontSize: 13, lineHeight: 20 },
-  text: { color: colors.text, fontSize: 15, lineHeight: 22 },
-  heading: { color: colors.text, fontWeight: "700" },
+  muted: { color: colors.muted, fontSize: 13, lineHeight: 20, fontFamily: fonts.body },
+  text: { color: colors.text, fontSize: 15, lineHeight: 22, fontFamily: fonts.body },
+  heading: { color: colors.text, fontFamily: fonts.heading },
 });
 
 const styles = StyleSheet.create({
   content: { paddingHorizontal: 18, paddingTop: 14, paddingBottom: 40, gap: 16 },
-  titleWrap: { gap: 7, marginBottom: 2 },
-  eyebrow: { color: colors.accent, fontSize: 10, fontWeight: "800", letterSpacing: 2 },
-  title: { color: colors.text, fontSize: 28, fontWeight: "900", letterSpacing: -0.6 },
-  subtitle: { color: colors.muted, fontSize: 14, lineHeight: 21 },
-  card: { backgroundColor: colors.surface, borderRadius: 22, borderWidth: 1, borderColor: colors.border, padding: 18, gap: 12 },
-  button: { minHeight: 52, borderWidth: 1, borderRadius: 16, alignItems: "center", justifyContent: "center", paddingHorizontal: 18, paddingVertical: 12 },
-  buttonText: { fontWeight: "800", fontSize: 15, letterSpacing: 0.2 },
-  label: { color: colors.muted, fontSize: 12, fontWeight: "700", marginBottom: 7 },
-  field: { minHeight: 52, paddingHorizontal: 14, color: colors.text, backgroundColor: colors.surfaceRaised, borderRadius: 14, borderWidth: 1, borderColor: colors.border, fontSize: 15 },
-  pill: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceRaised, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 9 },
-  pillText: { color: colors.muted, fontSize: 12, fontWeight: "700", textTransform: "capitalize" },
+  titleWrap: { gap: 6, marginBottom: 2 },
+  eyebrow: { color: colors.accent, fontSize: 10.5, fontFamily: fonts.bodySemibold, letterSpacing: 1.6 },
+  title: { color: colors.text, fontSize: 27, fontFamily: fonts.headingHeavy, letterSpacing: -0.6 },
+  subtitle: { color: colors.muted, fontSize: 14, lineHeight: 21, fontFamily: fonts.body },
+  card: { backgroundColor: colors.surface, borderRadius: 20, borderWidth: 1, borderColor: colors.border, padding: 18, gap: 12 },
+  button: { minHeight: 52, borderWidth: 1, borderRadius: 14, alignItems: "center", justifyContent: "center", paddingHorizontal: 18, paddingVertical: 12 },
+  buttonText: { fontFamily: fonts.bodySemibold, fontSize: 15, letterSpacing: 0.1 },
+  label: { color: colors.text, fontSize: 12.5, fontFamily: fonts.bodyMedium, marginBottom: 7 },
+  field: { minHeight: 50, paddingHorizontal: 14, color: colors.text, backgroundColor: colors.surface, borderRadius: 12, borderWidth: 1, borderColor: colors.border, fontSize: 15, fontFamily: fonts.body },
+  pill: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
+  pillText: { color: colors.text, fontSize: 12.5, fontFamily: fonts.bodyMedium, textTransform: "capitalize" },
   sectionTitle: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 1, marginTop: 4 },
-  sectionText: { color: colors.text, fontWeight: "800", fontSize: 17 },
-  notice: { borderWidth: 1, borderRadius: 14, padding: 12, fontSize: 13, lineHeight: 19, overflow: "hidden" },
+  sectionText: { color: colors.text, fontFamily: fonts.heading, fontSize: 17 },
+  notice: { borderWidth: 1, borderRadius: 12, padding: 12, fontSize: 13, lineHeight: 19, overflow: "hidden", fontFamily: fonts.body },
 });

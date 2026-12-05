@@ -52,13 +52,13 @@ export function DashboardView({ userName, data, error, onSignOut, onPersonaChang
               <h1 className="mt-2 text-[28px] font-bold leading-tight sm:text-[34px]">Ready for your next round, {firstName}?</h1>
               <p className="mt-2 max-w-md text-[15px] text-taupe">
                 {data?.user.targetRole ? <>Practising for <span className="font-medium text-ink">{data.user.targetRole}</span>. </> : null}
-                {PERSONAS[persona].name === "Panel" ? "Bharath and Bhargavi will interview you together." : `${PERSONAS[persona].name} will lead this session.`}
+                {PERSONAS[persona].name === "Panel" ? "Avik and Arvi will interview you together." : `${PERSONAS[persona].name} will lead this session.`}
               </p>
             </div>
             <div className="space-y-4">
               <div>
                 <p className="mb-2 text-xs font-medium text-taupe">Interviewer</p>
-                <Segmented label="Interviewer" value={persona} onChange={choosePersona} options={[{ value: "male", label: "Bharath" }, { value: "female", label: "Bhargavi" }, { value: "panel", label: "Panel" }]} />
+                <Segmented label="Interviewer" value={persona} onChange={choosePersona} options={[{ value: "male", label: "Avik" }, { value: "female", label: "Arvi" }, { value: "panel", label: "Panel" }]} />
               </div>
               <div className="flex flex-col gap-2 sm:flex-row">
                 <ButtonLink href="/interview/setup" size="lg" className="sm:flex-none">Start new interview<span aria-hidden>→</span></ButtonLink>

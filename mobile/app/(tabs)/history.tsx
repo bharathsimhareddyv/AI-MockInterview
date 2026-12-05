@@ -4,7 +4,7 @@ import { ActivityIndicator, Pressable, Text } from "react-native";
 import { Card, Notice, Page, Title, commonStyles } from "@/components/ui";
 import { useAuth } from "@/contexts/AuthContext";
 import { getInterviews, type Interview } from "@/lib/api";
-import { colors } from "@/theme";
+import { colors, fonts } from "@/theme";
 
 export default function HistoryScreen() {
   const { token } = useAuth();
@@ -42,14 +42,14 @@ export default function HistoryScreen() {
           onPress={() => router.push(session.status === "completed" ? `/report/${session._id}` : `/session/${session._id}`)}
         >
           <Card>
-            <Text style={{ color: colors.gold, fontSize: 10, fontWeight: "800", letterSpacing: 1 }}>
+            <Text style={{ color: colors.gold, fontSize: 10, fontFamily: fonts.heading, letterSpacing: 1 }}>
               {new Date(session.createdAt).toLocaleDateString()}
             </Text>
-            <Text style={{ color: colors.text, fontSize: 17, fontWeight: "800", textTransform: "capitalize" }}>
+            <Text style={{ color: colors.text, fontSize: 17, fontFamily: fonts.heading, textTransform: "capitalize" }}>
               {session.mode.replace("_", " ")}
             </Text>
             <Text style={commonStyles.muted}>{session.durationMin} min · {session.difficulty}</Text>
-            <Text style={{ color: session.status === "completed" ? colors.green : colors.copper, fontSize: 12, fontWeight: "800" }}>
+            <Text style={{ color: session.status === "completed" ? colors.green : colors.copper, fontSize: 12, fontFamily: fonts.heading }}>
               {session.status === "completed" ? "Open your report  →" : "Continue session  →"}
             </Text>
           </Card>

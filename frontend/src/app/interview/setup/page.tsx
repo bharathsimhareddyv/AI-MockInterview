@@ -51,7 +51,7 @@ function SetupContent() {
       return;
     }
     setError(null);
-    setStatus("Creating your plan with Bharath…");
+    setStatus("Creating your plan with Avik…");
     try {
       const result = await createInterview(accessToken, { mode, difficulty, durationMin: duration, timeSplit: split, recordingConsent });
       setStatus("Interview ready. Opening interview room...");
@@ -70,7 +70,7 @@ function SetupContent() {
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#34D399]">AI-powered mentor studio</p>
           <h1 className="mt-2 text-3xl font-bold text-[#EEF2FF]">Configure Your Session</h1>
           <p className="mt-2 text-sm text-[#9AA6C8]">
-            Choose your coaching mode, interviewer (Bharath, Bhargavi, or Panel), and topics.
+            Choose your coaching mode, interviewer (Avik, Arvi, or Panel), and topics.
           </p>
 
           <div className="mt-6 grid gap-5 sm:grid-cols-2">
@@ -107,8 +107,8 @@ function SetupContent() {
               {(
                 [
                   { id: "panel", label: "Both (Panel)" },
-                  { id: "male", label: "Male (Bharath)" },
-                  { id: "female", label: "Female (Bhargavi)" },
+                  { id: "male", label: "Male (Avik)" },
+                  { id: "female", label: "Female (Arvi)" },
                 ] as const
               ).map((opt) => (
                 <button

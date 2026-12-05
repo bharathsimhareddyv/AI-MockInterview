@@ -3,7 +3,7 @@ import React, { useState } from "react";
 import { Text } from "react-native";
 import { Button, Card, Field, Notice, Page, Title } from "@/components/ui";
 import { apiFetch } from "@/lib/api";
-import { colors } from "@/theme";
+import { colors, fonts } from "@/theme";
 
 export default function ResetPasswordScreen() {
   const { token: routeToken, email: routeEmail } = useLocalSearchParams<{ token?: string; email?: string }>();
@@ -57,7 +57,7 @@ export default function ResetPasswordScreen() {
         <Field label="New password" value={password} onChangeText={setPassword} placeholder="At least 8 characters" secureTextEntry />
         <Button title="Set new password" onPress={() => void submit()} loading={busy} disabled={!resetToken.trim() || !email.trim() || !password} />
       </Card>
-      <Text style={{ textAlign: "center" }}><Link href="/(auth)/login" style={{ color: colors.copper, fontWeight: "800" }}>Return to sign in</Link></Text>
+      <Text style={{ textAlign: "center" }}><Link href="/(auth)/login" style={{ color: colors.copper, fontFamily: fonts.heading }}>Return to sign in</Link></Text>
     </Page>
   );
 }

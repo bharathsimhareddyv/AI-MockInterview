@@ -1,7 +1,7 @@
 /** @type {import('tailwindcss').Config} */
 // AI Mentor Studio — "midnight studio" theme: deep indigo surfaces with a
-// violet → cyan brand gradient (matches the mobile app). Bharath is blue,
-// Bhargavi is rose. Legacy token names (terracotta/sand/sage) are remapped so
+// violet → cyan brand gradient (matches the mobile app). Avik is slate,
+// Arvi is clay. Legacy token names (terracotta/sand/sage) are remapped so
 // older markup picks up the new palette.
 module.exports = {
   content: [
@@ -29,8 +29,8 @@ module.exports = {
         terracotta: "#8B5CF6",
         sand: "#22D3EE",
         sage: "#34D399",
-        bharath: "#60A5FA",
-        bhargavi: "#F472B6",
+        avik: "#3E5C6B",
+        arvi: "#C86D51",
         violet: {
           200: "#DDD6FE",
           300: "#C4B5FD",

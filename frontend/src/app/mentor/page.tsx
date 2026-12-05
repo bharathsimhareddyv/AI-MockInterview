@@ -19,7 +19,7 @@ export default function MentorPage() {
           <h1 className="mt-2 text-4xl font-bold text-[#EEF2FF]">Mentor Class &amp; Communication Studio</h1>
           <p className="mt-4 max-w-2xl text-[#9AA6C8]">
             Learn technical concepts step by step in Mentor Class, or practice spoken English, fluency,
-            and structured storytelling in a Communication Session with Bharath &amp; Bhargavi.
+            and structured storytelling in a Communication Session with Avik &amp; Arvi.
           </p>
 
           <div className="mt-8 grid gap-4 sm:grid-cols-3">

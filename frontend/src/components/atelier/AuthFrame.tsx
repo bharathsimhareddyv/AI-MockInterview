@@ -2,27 +2,14 @@
 
 /**
  * Split auth layout: live 3D stage + proof points on the left (desktop),
- * a short stage banner on mobile, and the form column on the right.
+ * a live 3D stage banner on mobile, and the form column on the right.
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { type ReactNode } from "react";
 import { Wordmark } from "./Shells";
 import { PERSONAS, StageSlot, type Persona } from "./StageSlot";
 import { cx } from "./ui";
 
 export const PREVIEW_ENABLED = process.env.NODE_ENV !== "production" || process.env.NEXT_PUBLIC_ENABLE_PREVIEW === "true";
-
-/** True on wide screens only — keeps the 3D engine off small phones on auth pages. */
-function useIsDesktop() {
-  const [desktop, setDesktop] = useState(false);
-  useEffect(() => {
-    const query = window.matchMedia("(min-width: 1024px)");
-    const update = () => setDesktop(query.matches);
-    update();
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, []);
-  return desktop;
-}
 
 const proofPoints = [
   { value: "2", label: "real-time 3D interviewers" },
@@ -31,13 +18,12 @@ const proofPoints = [
 ];
 
 export function AuthFrame({ persona = "male", stageCaption, children }: { persona?: Persona; stageCaption?: ReactNode; children: ReactNode }) {
-  const desktop = useIsDesktop();
   const who = PERSONAS[persona];
   return (
     <div className="atelier min-h-screen bg-canvas text-ink lg:grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
       {/* Stage column */}
       <aside className="relative p-3 lg:sticky lg:top-0 lg:h-screen lg:p-4">
-        <StageSlot persona={persona} live={desktop} greet className="h-[200px] sm:h-[260px] lg:h-full"
+        <StageSlot persona={persona} greet className="h-[240px] sm:h-[300px] lg:h-full"
           label={<span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-clay" />{who.name} · {who.role}</span>}>
         </StageSlot>
         <div className="pointer-events-none absolute inset-x-3 bottom-3 hidden p-6 lg:inset-x-4 lg:bottom-4 lg:block">

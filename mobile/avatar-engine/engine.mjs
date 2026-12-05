@@ -3,23 +3,36 @@
  *
  * Runs inside a WebView (mobile) or an iframe (web). Wraps TalkingHead
  * (MIT, https://github.com/met4citizen/TalkingHead) to show one GLB avatar
- * with real-time lip-sync, blinking, eye contact, head motion and gestures.
+ * (Avik or Arvi) with real-time lip-sync, blinking, eye contact, a soft smile,
+ * head motion, talking hand gestures, nods and waves.
  *
  * Speech audio is produced by the host (phone TTS), so the engine plays the
  * lip-sync against a silent buffer whose word timings are estimated from the
  * text and speaking rate. The host sends `speak` when the TTS actually starts.
  *
+ * Model loading: Android WebView refuses fetch() on file:// URLs, so file
+ * URLs are read with XMLHttpRequest into a blob: URL. If that is blocked too,
+ * the engine asks the host for the bytes ({type:"needData"}) and the host
+ * streams base64 chunks ({type:"data", chunk, done}).
+ *
  * Protocol (JSON messages):
- *   in : {type:"load", url, body:"M"|"F", view?, mood?, framing?, baseline?}
+ *   in : {type:"load", url, body:"M"|"F", view?, mood?, framing?, baseline?, scene?}
+ *        {type:"scene", kind:"none"|"laptop"|"desk"}  props + idle behaviour
+ *        {type:"engage", ms}  look up from work at the camera for ms
+ *        {type:"data", chunk, done?}
  *        {type:"speak", text, rate?}   {type:"stop"}
  *        {type:"mood", mood}           {type:"gesture", name, mirror?}
  *        {type:"view", view}           {type:"listen"}   {type:"wave"}
+ *        {type:"greet"}  wave + big smile
+ *        {type:"smile"}  {type:"nod"}  {type:"pause"}  {type:"resume"}
+ *        {type:"ping"}   re-sends "ready" (host listener attached late)
  *        {type:"level", value:0..1}  live voice loudness (web: real audio drives the mouth)
  *   out: {type:"ready"} {type:"progress", pct} {type:"loaded"} {type:"error", message}
- *        {type:"speaking", value:boolean}
+ *        {type:"needData"} {type:"speaking", value:boolean}
  */
 import { TalkingHead } from "@met4citizen/talkinghead";
 import { LipsyncEn } from "@met4citizen/talkinghead/modules/lipsync-en.mjs";
+import * as THREE from "three";
 
 const post = (message) => {
   const json = JSON.stringify(message);
@@ -30,6 +43,11 @@ const post = (message) => {
 const node = document.getElementById("avatar");
 let head = null;
 let speakingTimer = null;
+let gestureTimer = null;
+let pendingLoad = null;
+let dataChunks = [];
+
+const dpr = window.devicePixelRatio || 1;
 
 function createHead(view) {
   head = new TalkingHead(node, {
@@ -40,14 +58,22 @@ function createHead(view) {
     cameraRotateEnable: false,
     cameraZoomEnable: false,
     cameraPanEnable: false,
-    modelPixelRatio: Math.min(2, window.devicePixelRatio || 1),
+    // TalkingHead multiplies this by devicePixelRatio. Render at the screen's
+    // full pixel density (capped at 3) so faces stay sharp, never at dpr².
+    modelPixelRatio: Math.min(dpr, 3) / dpr,
     modelFPS: 30,
-    lightAmbientIntensity: 2.2,
-    lightDirectIntensity: 24,
-    avatarIdleEyeContact: 0.55,
-    avatarSpeakingEyeContact: 0.75,
-    avatarIdleHeadMove: 0.45,
-    avatarSpeakingHeadMove: 0.6,
+    // Soft, warm studio light that suits the beige stage.
+    lightAmbientColor: 0xfff4ea,
+    lightAmbientIntensity: 2.4,
+    lightDirectColor: 0xfff1e3,
+    lightDirectIntensity: 22,
+    lightDirectPhi: 0.9,
+    lightDirectTheta: 2.2,
+    lightSpotIntensity: 0,
+    avatarIdleEyeContact: 0.6,
+    avatarSpeakingEyeContact: 0.85,
+    avatarIdleHeadMove: 0.5,
+    avatarSpeakingHeadMove: 0.65,
   });
   // Bundle the English lip-sync module instead of a runtime dynamic import.
   head.lipsync.en = new LipsyncEn();
@@ -80,10 +106,39 @@ async function resumeAudio() {
   }
 }
 
+// ── Body language ──────────────────────────────────────────────────────────
+const TALK_GESTURES = ["index", "side", "shrug", "ok", "side"];
+const pick = (list) => list[Math.floor(Math.random() * list.length)];
+
+/** Natural hand movement while talking: IK "talking hands" plus the odd explicit gesture. */
+function startTalkingBody(totalMs) {
+  stopTalkingBody();
+  const endAt = Date.now() + totalMs - 600;
+  const step = () => {
+    if (!head?.armature || Date.now() > endAt) return;
+    const roll = Math.random();
+    if (roll < 0.6) head.speakWithHands(0, 1);
+    else if (roll < 0.88) head.playGesture(pick(TALK_GESTURES), 1.4 + Math.random() * 0.8, Math.random() < 0.5, 700);
+    gestureTimer = setTimeout(step, 1900 + Math.random() * 1700);
+  };
+  gestureTimer = setTimeout(step, 350);
+}
+
+function stopTalkingBody() {
+  clearTimeout(gestureTimer);
+  gestureTimer = null;
+}
+
 function setSpeaking(value, totalMs = 0) {
   clearTimeout(speakingTimer);
   post({ type: "speaking", value });
-  if (value) speakingTimer = setTimeout(() => post({ type: "speaking", value: false }), totalMs);
+  if (value) {
+    engage(totalMs + 2500);
+    startTalkingBody(totalMs);
+    speakingTimer = setTimeout(() => { stopTalkingBody(); post({ type: "speaking", value: false }); }, totalMs);
+  } else {
+    stopTalkingBody();
+  }
 }
 
 async function speak(text, rate) {
@@ -97,27 +152,310 @@ async function speak(text, rate) {
   setSpeaking(true, total);
 }
 
+function smile(strong = false) {
+  head?.playGesture(strong ? "😊" : "🙂", strong ? 2.2 : 1.8);
+}
+
+function nod() {
+  const target = head?.mtAvatar?.headRotateX;
+  if (!target) return;
+  // Two small nods through TalkingHead's per-frame channel.
+  const frames = [0.12, 0.02, 0.1, 0];
+  frames.forEach((value, index) => setTimeout(() => {
+    Object.assign(target, { realtime: index === frames.length - 1 ? null : value, needsUpdate: true });
+  }, index * 230));
+}
+
+function wave() {
+  engage(3500);
+  head?.playGesture("handup", 2.4, true);
+  head?.playGesture("👋", 2.2);
+}
+
+// ── Scenes: "laptop" (working at a desk), "desk" (seated interviewer) ─────
+//
+// The avatar stands behind a desk whose top sits at elbow height, so in the
+// head-and-shoulders framing it reads as sitting at a table. Hands are placed
+// with TalkingHead's IK solver: typing on the laptop keyboard, or resting on
+// the desk. While a mentor talks, the hands are released to the gesture
+// system and the head turns to the camera; work resumes a few seconds later.
+let scene = { kind: "none", group: null, keyboard: null, screen: null, rest: null, timer: null, engagedUntil: 0 };
+
+const ARM_LINKS = (side) => side === "Left"
+  ? [
+    { link: "LeftHand", minx: -0.6, maxx: 0.6, miny: -1, maxy: 1, minz: -0.6, maxz: 0.6 },
+    { link: "LeftForeArm", minx: -0.5, maxx: 1.5, miny: -1.5, maxy: 1.5, minz: -0.5, maxz: 3 },
+    { link: "LeftArm", minx: -1.5, maxx: 1.5, miny: -1.5, maxy: 1.5, minz: -1, maxz: 3 },
+  ]
+  : [
+    { link: "RightHand", minx: -0.6, maxx: 0.6, miny: -1, maxy: 1, minz: -0.6, maxz: 0.6 },
+    { link: "RightForeArm", minx: -0.5, maxx: 1.5, miny: -1.5, maxy: 1.5, minz: -3, maxz: 0.5 },
+    { link: "RightArm" },
+  ];
+
+function bonePos(name) {
+  const bone = head?.armature?.getObjectByName(name);
+  return bone ? new THREE.Vector3().setFromMatrixPosition(bone.matrixWorld) : null;
+}
+
+function placeHand(side, target, ms) {
+  if (!head?.ikMesh || head.gesture) return;
+  try {
+    head.ikSolve({ root: `${side}Shoulder`, effector: `${side}HandMiddle1`, links: ARM_LINKS(side) }, target.clone(), false, ms);
+  } catch { /* bone missing on this rig */ }
+}
+
+const material = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0, ...extra });
+
+function box(w, h, d, mat) {
+  return new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+}
+
+function buildScene(kind) {
+  clearScene();
+  if (kind === "none" || !head?.armature) return;
+  head.armature.updateMatrixWorld(true);
+  const hips = bonePos("Hips");
+  const neck = bonePos("Neck");
+  const leftElbow = bonePos("LeftForeArm");
+  const rightElbow = bonePos("RightForeArm");
+  const leftShoulder = bonePos("LeftShoulder");
+  const rightShoulder = bonePos("RightShoulder");
+  if (!hips || !neck || !leftElbow || !rightElbow || !leftShoulder || !rightShoulder) return;
+
+  const shoulderY = (leftShoulder.y + rightShoulder.y) / 2;
+  const elbowY = (leftElbow.y + rightElbow.y) / 2;
+  const deskY = elbowY - 0.02;
+  const front = Math.max(leftShoulder.z, rightShoulder.z) + 0.2;
+  const group = new THREE.Group();
+
+  // Desk: light oak top (the stage stays beige; no heavy colours).
+  const top = box(1.5, 0.04, 0.62, material(0x6e4c34, { roughness: 0.5 }));
+  top.position.set(hips.x, deskY - 0.02, front + 0.27);
+  group.add(top);
+  const apron = box(1.5, 0.5, 0.02, material(0x573b28));
+  apron.position.set(hips.x, deskY - 0.29, front + 0.57);
+  group.add(apron);
+
+  let keyboard = null;
+  let screen = null;
+  if (kind === "laptop") {
+    // Open laptop facing the avatar; the camera sees the back of the lid.
+    const aluminium = material(0xc9c9ce, { metalness: 0.55, roughness: 0.35 });
+    const base = box(0.34, 0.018, 0.23, aluminium);
+    base.position.set(hips.x, deskY + 0.009, front + 0.2);
+    group.add(base);
+    const keys = box(0.29, 0.002, 0.11, material(0x3a3a3c));
+    keys.position.set(hips.x, deskY + 0.019, front + 0.17);
+    group.add(keys);
+    const hinge = new THREE.Group();
+    hinge.position.set(hips.x, deskY + 0.018, front + 0.315);
+    hinge.rotation.x = 0.32; // lid opened ~108°, leaning away from the avatar
+    const lid = box(0.34, 0.225, 0.012, aluminium);
+    lid.position.set(0, 0.1125, 0);
+    hinge.add(lid);
+    const display = new THREE.Mesh(new THREE.PlaneGeometry(0.31, 0.19), new THREE.MeshBasicMaterial({ color: 0xdfe9f2 }));
+    display.position.set(0, 0.115, -0.0065);
+    display.rotation.y = Math.PI;
+    hinge.add(display);
+    const logo = new THREE.Mesh(new THREE.CircleGeometry(0.018, 24), material(0xf5f1ec, { metalness: 0.2 }));
+    logo.position.set(0, 0.115, 0.0065);
+    hinge.add(logo);
+    group.add(hinge);
+    keyboard = new THREE.Vector3(hips.x, deskY + 0.045, front + 0.16);
+    screen = new THREE.Vector3(hips.x, deskY + 0.13, front + 0.3);
+  } else {
+    // Interview desk: notebook, pen and a mug; office chair back behind.
+    const notebook = box(0.2, 0.012, 0.27, material(0xf7f4ef));
+    notebook.position.set(hips.x + 0.28, deskY + 0.006, front + 0.22);
+    notebook.rotation.y = -0.18;
+    group.add(notebook);
+    const pen = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.14, 8), material(0x323232));
+    pen.rotation.z = Math.PI / 2;
+    pen.rotation.y = 0.5;
+    pen.position.set(hips.x + 0.3, deskY + 0.016, front + 0.2);
+    group.add(pen);
+    const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.034, 0.095, 24), material(0xc86d51, { roughness: 0.4 }));
+    mug.position.set(hips.x - 0.36, deskY + 0.048, front + 0.25);
+    group.add(mug);
+    // Office chair back: a soft rounded charcoal panel peeking out behind the shoulders.
+    const shape = new THREE.Shape();
+    const w = 0.6, h = 0.62, r = 0.12;
+    shape.moveTo(-w / 2 + r, 0);
+    shape.lineTo(w / 2 - r, 0);
+    shape.quadraticCurveTo(w / 2, 0, w / 2, r);
+    shape.lineTo(w / 2, h - r);
+    shape.quadraticCurveTo(w / 2, h, w / 2 - r, h);
+    shape.lineTo(-w / 2 + r, h);
+    shape.quadraticCurveTo(-w / 2, h, -w / 2, h - r);
+    shape.lineTo(-w / 2, r);
+    shape.quadraticCurveTo(-w / 2, 0, -w / 2 + r, 0);
+    const chair = new THREE.Mesh(
+      new THREE.ExtrudeGeometry(shape, { depth: 0.06, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.015, bevelSegments: 3 }),
+      material(0x48484b, { roughness: 0.85 }),
+    );
+    chair.position.set(hips.x, shoulderY + 0.13 - h, Math.min(leftShoulder.z, rightShoulder.z) - 0.2);
+    group.add(chair);
+  }
+
+  head.scene.add(group);
+  scene = { ...scene, kind, group, keyboard, screen, rest: { y: deskY + 0.03, z: front + 0.12, x: hips.x } };
+  // Frame the desk edge at the bottom of the view.
+  // Centre the view between the desk edge and just above the head.
+  const viewTop = bonePos("Head").y + 0.42;
+  const viewBottom = deskY - 0.07;
+  const centre = (viewTop + viewBottom) / 2;
+  const fovTan = Math.tan((head.camera.fov * Math.PI) / 360);
+  const z = (viewTop - viewBottom) / 2 / fovTan;
+  head.setView("upper", { cameraX: 0, cameraY: 1 - (centre - (2 * head.avatarHeight) / 3) / (fovTan * z), cameraDistance: z - 4.5 });
+  scene.timer = setInterval(sceneTick, 180);
+}
+
+function clearScene() {
+  clearInterval(scene.timer);
+  if (scene.group && head?.scene) {
+    head.scene.remove(scene.group);
+    scene.group.traverse((object) => { object.geometry?.dispose?.(); object.material?.dispose?.(); });
+  }
+  scene = { kind: "none", group: null, keyboard: null, screen: null, rest: null, timer: null, engagedUntil: 0 };
+}
+
+/** Called when a mentor starts/stops talking or greets: hands free, eyes on the camera. */
+function engage(ms) {
+  scene.engagedUntil = Math.max(scene.engagedUntil, Date.now() + ms);
+  head?.lookAtCamera?.(Math.min(ms, 3000));
+}
+
+function screenPointOf(world) {
+  const rect = node.getBoundingClientRect();
+  const p = world.clone().project(head.camera);
+  return { x: ((p.x + 1) / 2) * rect.width + rect.left, y: ((1 - p.y) / 2) * rect.height + rect.top };
+}
+
+let tick = 0;
+function sceneTick() {
+  if (!head?.armature || scene.kind === "none" || document.hidden) return;
+  tick += 1;
+  const engaged = Date.now() < scene.engagedUntil || head.isSpeaking;
+  const { rest } = scene;
+  if (scene.kind === "laptop" && !engaged && scene.keyboard) {
+    // Typing: small alternating taps around the keyboard centre.
+    const k = scene.keyboard;
+    const tapL = tick % 2 === 0 ? 0.012 : 0;
+    const tapR = tick % 2 === 1 ? 0.012 : 0;
+    placeHand("Left", new THREE.Vector3(k.x + 0.075 + Math.random() * 0.03, k.y + tapL, k.z + (Math.random() - 0.5) * 0.03), 170);
+    placeHand("Right", new THREE.Vector3(k.x - 0.075 - Math.random() * 0.03, k.y + tapR, k.z + (Math.random() - 0.5) * 0.03), 170);
+    if (tick % 14 === 0) {
+      const p = screenPointOf(scene.screen);
+      head.lookAt(p.x, p.y, 2300);
+    }
+    // Now and then glance up at the user with a smile.
+    if (tick % 70 === 0 && Math.random() < 0.5) { engage(2200); smile(); }
+    return;
+  }
+  if (!engaged || scene.kind === "desk") {
+    // Hands resting on the desk (re-asserted gently; gestures take over while talking).
+    if (tick % 6 !== 0 || head.gesture || (engaged && head.isSpeaking)) return;
+    placeHand("Left", new THREE.Vector3(rest.x + 0.16 + Math.random() * 0.02, rest.y, rest.z + Math.random() * 0.03), 900);
+    placeHand("Right", new THREE.Vector3(rest.x - 0.16 - Math.random() * 0.02, rest.y, rest.z + Math.random() * 0.03), 900);
+  }
+}
+
+// ── Model loading ──────────────────────────────────────────────────────────
+function readFileUrl(url) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("GET", url, true);
+    xhr.responseType = "arraybuffer";
+    xhr.onprogress = (event) => event.lengthComputable && post({ type: "progress", pct: Math.round((event.loaded / event.total) * 100) });
+    xhr.onload = () => (xhr.response && xhr.response.byteLength > 0 ? resolve(xhr.response) : reject(new Error(`empty model (${xhr.status})`)));
+    xhr.onerror = () => reject(new Error("model file not readable"));
+    xhr.send();
+  });
+}
+
+const toBlobUrl = (buffer) => URL.createObjectURL(new Blob([buffer], { type: "model/gltf-binary" }));
+
+function base64ToBytes(base64) {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return bytes;
+}
+
+async function resolveModelUrl(url) {
+  if (!/^(file|content):/i.test(url)) return url;
+  try {
+    return toBlobUrl(await readFileUrl(url));
+  } catch {
+    return null; // ask the host for the bytes
+  }
+}
+
+/** Sharpest texture sampling the GPU allows (the Tripo textures are soft). */
+function sharpenMaterials() {
+  const maxAniso = head?.renderer?.capabilities?.getMaxAnisotropy?.() || 1;
+  head?.armature?.traverse((object) => {
+    const materials = Array.isArray(object.material) ? object.material : object.material ? [object.material] : [];
+    for (const mat of materials) {
+      for (const key of ["map", "normalMap", "roughnessMap", "metalnessMap"]) {
+        if (mat[key]) { mat[key].anisotropy = maxAniso; mat[key].needsUpdate = true; }
+      }
+      // Tripo exports a 0.8 base colour factor that greys the skin; restore full colour.
+      if (mat.map && mat.color) mat.color.setScalar(1);
+    }
+  });
+}
+
+async function showModel({ url, body, view, mood, framing, baseline, scene: sceneKind }) {
+  if (!head) createHead(view);
+  await head.showAvatar(
+    {
+      url,
+      body: body === "F" ? "F" : "M",
+      avatarMood: mood || "happy",
+      lipsyncLang: "en",
+      // Avik/Arvi (Tripo + generated face shapes): neutral head, eyes open,
+      // a gentle resting smile so they look friendly, not blank.
+      baseline: { headRotateX: 0, eyeBlinkLeft: 0, eyeBlinkRight: 0, mouthSmile: 0.22, ...(baseline || {}) },
+    },
+    (event) => {
+      if (event?.lengthComputable) post({ type: "progress", pct: Math.round((event.loaded / event.total) * 100) });
+    },
+  );
+  // Centre head-and-shoulders in a portrait frame (tuned for avik.glb / arvi.glb).
+  head.setView(view || "upper", { cameraX: 0, cameraY: 0.1, cameraDistance: 0.9, ...(framing || {}) });
+  sharpenMaterials();
+  if (sceneKind && sceneKind !== "none") buildScene(sceneKind);
+  post({ type: "loaded" });
+  setTimeout(() => smile(), 500);
+}
+
 const handlers = {
-  async load({ url, body, view, mood, framing, baseline }) {
+  async load(message) {
     try {
-      if (!head) createHead(view);
-      await head.showAvatar(
-        {
-          url,
-          body: body === "F" ? "F" : "M",
-          avatarMood: mood || "happy",
-          lipsyncLang: "en",
-          // Bharath/Bhargavi (Tripo + generated face shapes): neutral head, eyes fully open.
-          baseline: { headRotateX: 0, eyeBlinkLeft: 0, eyeBlinkRight: 0, ...(baseline || {}) },
-        },
-        (event) => {
-          if (event?.lengthComputable) post({ type: "progress", pct: Math.round((event.loaded / event.total) * 100) });
-        },
-      );
-      // Centre head-and-shoulders in a portrait frame (tuned for the cartoon
-      // proportions of bharath.glb / bhargavi.glb: big head, eye level ~1.7 m).
-      head.setView(view || "upper", { cameraX: 0, cameraY: 0.1, cameraDistance: 0.9, ...(framing || {}) });
-      post({ type: "loaded" });
+      const url = await resolveModelUrl(message.url);
+      if (url) {
+        await showModel({ ...message, url });
+      } else {
+        pendingLoad = message;
+        dataChunks = [];
+        post({ type: "needData" });
+      }
+    } catch (error) {
+      post({ type: "error", message: String(error?.message || error) });
+    }
+  },
+  async data({ chunk, done }) {
+    if (!pendingLoad) return;
+    if (chunk) dataChunks.push(base64ToBytes(chunk));
+    if (!done) return;
+    const message = pendingLoad;
+    pendingLoad = null;
+    const url = toBlobUrl(new Blob(dataChunks));
+    dataChunks = [];
+    try {
+      await showModel({ ...message, url });
     } catch (error) {
       post({ type: "error", message: String(error?.message || error) });
     }
@@ -143,15 +481,29 @@ const handlers = {
     set("jawOpen", v * 0.32);
     set("viseme_aa", v * 0.75);
     set("viseme_O", v > 0.35 ? (v - 0.35) * 0.6 : 0);
-    if (v > 0.2 && Math.random() < 0.02) head.speakWithHands(0, 0.4);
+    if (v > 0.2 && Math.random() < 0.025) head.speakWithHands(0, 1);
+    else if (v > 0.3 && Math.random() < 0.006) head.playGesture(pick(TALK_GESTURES), 1.6, Math.random() < 0.5, 700);
   },
   listen() {
+    engage(2500);
     head?.makeEyeContact(4000);
+    if (Math.random() < 0.6) nod();
   },
-  wave() {
-    head?.playGesture("handup", 2.2, true);
-    head?.playGesture("👋", 2);
+  wave,
+  greet() {
+    engage(5000);
+    wave();
+    setTimeout(() => smile(true), 300);
   },
+  smile: () => smile(true),
+  nod,
+  scene: ({ kind }) => buildScene(kind || "none"),
+  engage: ({ ms }) => engage(Number(ms) || 3000),
+  // A host that attached its listener after our initial "ready" (e.g. an
+  // iframe in server-rendered HTML) asks again.
+  ping: () => post({ type: "ready" }),
+  pause: () => head?.stop(),
+  resume: () => head?.start(),
 };
 
 async function onMessage(raw) {
@@ -182,5 +534,10 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) head.stop();
   else head.start();
 });
+
+// Occasional friendly idle smile so the face never looks frozen.
+setInterval(() => {
+  if (head?.armature && !head.isSpeaking && !document.hidden && Math.random() < 0.35) smile();
+}, 9000);
 
 post({ type: "ready" });

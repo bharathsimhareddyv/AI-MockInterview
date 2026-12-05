@@ -14,7 +14,7 @@ import {
   type UserTechnology,
   uploadProfilePhoto,
 } from "@/lib/api";
-import { colors } from "@/theme";
+import { colors, fonts } from "@/theme";
 
 const levels: TechnologyLevel[] = ["beginner", "intermediate", "advanced"];
 const categories: TechnologyOption["category"][] = ["programming", "database", "soft-skill", "aptitude", "other"];
@@ -141,11 +141,11 @@ export default function ProfileScreen() {
             <Image source={{ uri: user.avatarUrl }} style={{ width: 54, height: 54, borderRadius: 20 }} />
           ) : (
             <View style={{ width: 54, height: 54, borderRadius: 20, backgroundColor: colors.primarySoft, alignItems: "center", justifyContent: "center" }}>
-              <Text style={{ fontSize: 21, fontWeight: "900", color: colors.copper }}>{user?.name?.[0]?.toUpperCase() ?? "S"}</Text>
+              <Text style={{ fontSize: 21, fontFamily: fonts.headingHeavy, color: colors.copper }}>{user?.name?.[0]?.toUpperCase() ?? "S"}</Text>
             </View>
           )}
           <View style={{ flex: 1 }}>
-            <Text style={{ color: colors.text, fontSize: 16, fontWeight: "800" }}>{user?.name}</Text>
+            <Text style={{ color: colors.text, fontSize: 16, fontFamily: fonts.heading }}>{user?.name}</Text>
             <Text style={commonStyles.muted}>{user?.email}</Text>
           </View>
         </View>
@@ -158,13 +158,13 @@ export default function ProfileScreen() {
         <Card key={topic.techId}>
           <View style={commonStyles.spread}>
             <View style={{ flex: 1 }}>
-              <Text style={{ color: colors.text, fontWeight: "800" }}>{topic.name}</Text>
+              <Text style={{ color: colors.text, fontFamily: fonts.heading }}>{topic.name}</Text>
               <Text style={{ color: colors.gold, fontSize: 12, textTransform: "capitalize", marginTop: 4 }}>
                 {topic.selfLevel}{topic.goal ? `  ·  ${topic.goal}` : ""}
               </Text>
             </View>
             <Pressable onPress={() => void save(topics.filter((item) => item.techId !== topic.techId))} disabled={busy}>
-              <Text style={{ color: colors.red, fontSize: 12, fontWeight: "800" }}>Remove</Text>
+              <Text style={{ color: colors.red, fontSize: 12, fontFamily: fonts.heading }}>Remove</Text>
             </Pressable>
           </View>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
@@ -174,14 +174,14 @@ export default function ProfileScreen() {
       )) : <Card><Text style={commonStyles.muted}>Add at least one topic to personalize your interview plan.</Text></Card>}
 
       <Card>
-        <Text style={{ color: colors.text, fontWeight: "800" }}>Add a topic</Text>
+        <Text style={{ color: colors.text, fontFamily: fonts.heading }}>Add a topic</Text>
         {available.length ? available.slice(0, 30).map((option) => (
           <Pressable key={option._id} onPress={() => void addTopic(option)} disabled={busy} style={commonStyles.spread}>
             <View style={{ flex: 1 }}>
-              <Text style={{ color: colors.text, fontWeight: "600" }}>{option.name}</Text>
+              <Text style={{ color: colors.text, fontFamily: fonts.bodyMedium }}>{option.name}</Text>
               <Text style={commonStyles.muted}>{option.category}</Text>
             </View>
-            <Text style={{ color: colors.green, fontWeight: "800" }}>Add +</Text>
+            <Text style={{ color: colors.green, fontFamily: fonts.heading }}>Add +</Text>
           </Pressable>
         )) : <Text style={commonStyles.muted}>No more approved topics are available.</Text>}
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
@@ -191,9 +191,9 @@ export default function ProfileScreen() {
       </Card>
 
       <Card>
-        <Text style={{ color: colors.text, fontWeight: "800" }}>Add a custom topic</Text>
+        <Text style={{ color: colors.text, fontFamily: fonts.heading }}>Add a custom topic</Text>
         <Field label="Topic name" value={customName} onChangeText={setCustomName} placeholder="e.g. Spring Boot" />
-        <Text style={{ color: colors.muted, fontSize: 12, fontWeight: "700" }}>CATEGORY</Text>
+        <Text style={{ color: colors.muted, fontSize: 12, fontFamily: fonts.bodySemibold }}>CATEGORY</Text>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
           {categories.map((item) => <Pill key={item} label={item.replace("-", " ")} selected={category === item} onPress={() => setCategory(item)} />)}
         </View>

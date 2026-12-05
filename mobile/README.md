@@ -4,14 +4,14 @@ This Expo app brings the student-facing web experience to Android and uses the s
 
 ## Student features
 
-- Full-screen animated welcome from Bharath before the landing page, with spoken greetings on login and registration.
-- Draggable full-body Bharath helper on the landing page, auth pages, and dashboard. It stays out of the live studio.
+- Atelier light theme (beige & charcoal, Plus Jakarta Sans / Inter / JetBrains Mono), same system as the web app.
+- Real-time 3D Avik and Arvi on every screen (intro, landing, login, register, dashboard, mentor, setup, session): they wave, smile, gesture and lip-sync to the spoken voice.
 - Sign in, registration with AI disclosure, forgot-password, and reset-password flows.
 - Student dashboard with monthly-minute quota, topic progress, recent sessions, and report links.
 - Interview history and resume links for active sessions.
 - Profile topics: add/remove approved technologies, choose skill level, save a goal, add a custom technology, and upload a profile photo.
 - Interview, mentor-class, communication, and mixed practice modes with difficulty, duration, interviewer, and topic selection.
-- Live WebSocket interview room with animated Bharath and Bhargavi portraits, Android speech-to-text, selectable male/female system voices, typed chat with a floating interviewer preview, session notes with PDF export, reconnects, raise-hand, focus prompts, and coding-task submissions.
+- Live WebSocket interview room with real-time 3D Avik and Arvi (lip-sync, smiles, hand gestures, waves), Android speech-to-text, selectable male/female system voices, typed chat with a floating interviewer preview, session notes with PDF export, reconnects, raise-hand, focus prompts, and coding-task submissions.
 - Evaluation reports with overall/topic scores, communication/problem-solving, strengths, growth areas, mistakes, study plan, and transcript.
 
 The mobile app deliberately does not record session audio. Transcripts continue to be saved and evaluated by the existing backend. Admin controls remain in the web admin dashboard.
@@ -26,8 +26,8 @@ The mobile app deliberately does not record session audio. Transcripts continue 
 - `app/report/[interviewId].tsx` — evaluation scores, study plan, and transcript.
 - `src/contexts/` — secure session and authentication state.
 - `src/lib/` — shared API client, backend URL, and mobile data types.
-- `src/components/` — reusable themed controls, layout, animated interviewers, and draggable Bharath helper.
-- `assets/` — Bharath/Bhargavi interviewer portraits, full-body assistant art, and the original cropped app logo.
+- `src/components/` — reusable themed controls, layout, and the 3D interviewers (Mentor3D, InterviewerAvatar).
+- `assets/` — the 3D interviewer models (`avatar/avik.glb`, `avatar/arvi.glb`), the avatar engine and the app logo.
 
 ## Backend URL
 

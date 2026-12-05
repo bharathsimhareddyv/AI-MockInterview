@@ -7,7 +7,7 @@ import { VoiceSettingsSheet } from "@/components/VoiceSettingsSheet";
 import { useAuth } from "@/contexts/AuthContext";
 import { createInterview, type InterviewMode, type TechnologyLevel } from "@/lib/api";
 import { speakSequence, stopSpeaking, type SpeechSegment } from "@/lib/speech";
-import { colors } from "@/theme";
+import { colors, fonts } from "@/theme";
 
 const modes: Array<{ value: InterviewMode; label: string; icon: string }> = [
   { value: "interview", label: "Interview", icon: "🎤" },
@@ -28,17 +28,17 @@ const interviewers: Array<{ value: Interviewer; label: string; detail: string; t
       { gender: "female", text: "We'll take turns asking and helping you." },
     ],
   },
-  { value: "male", label: "Bharath", detail: "Male voice", tint: colors.bharath, intro: [{ gender: "male", text: "Hi, I'm Bharath. I'll be your interviewer today." }] },
-  { value: "female", label: "Bhargavi", detail: "Female voice", tint: colors.bhargavi, intro: [{ gender: "female", text: "Hi, I'm Bhargavi. I'll be your mentor today." }] },
+  { value: "male", label: "Avik", detail: "Male voice", tint: colors.avik, intro: [{ gender: "male", text: "Hi, I'm Avik. I'll be your interviewer today." }] },
+  { value: "female", label: "Arvi", detail: "Female voice", tint: colors.arvi, intro: [{ gender: "female", text: "Hi, I'm Arvi. I'll be your mentor today." }] },
 ];
 
 function SectionLabel({ step, children }: React.PropsWithChildren<{ step: number }>) {
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-      <View style={{ width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center", backgroundColor: colors.primarySoft }}>
-        <Text style={{ color: "#C4B5FD", fontSize: 11, fontWeight: "900" }}>{step}</Text>
+      <View style={{ width: 22, height: 22, borderRadius: 11, alignItems: "center", justifyContent: "center", backgroundColor: colors.primary }}>
+        <Text style={{ color: colors.onInk, fontSize: 11, fontFamily: fonts.monoBold }}>{step}</Text>
       </View>
-      <Text style={{ color: colors.text, fontWeight: "900", fontSize: 15 }}>{children}</Text>
+      <Text style={{ color: colors.text, fontFamily: fonts.headingHeavy, fontSize: 15 }}>{children}</Text>
     </View>
   );
 }
@@ -114,9 +114,9 @@ export default function SetupScreen() {
     <Page>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
         <Pressable onPress={() => router.back()} style={{ width: 38, height: 38, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border }}>
-          <Text style={{ color: colors.text, fontSize: 18, fontWeight: "800" }}>‹</Text>
+          <Text style={{ color: colors.text, fontSize: 18, fontFamily: fonts.heading }}>‹</Text>
         </Pressable>
-        <Text style={{ color: colors.muted, fontSize: 13, fontWeight: "700" }}>New session</Text>
+        <Text style={{ color: colors.muted, fontSize: 13, fontFamily: fonts.bodySemibold }}>New session</Text>
       </View>
       <Title eyebrow="Personalized practice" subtitle="Choose your mentors, focus topics, and session length.">
         Set up your session
@@ -125,7 +125,7 @@ export default function SetupScreen() {
       <Card>
         <SectionLabel step={1}>Choose your mentor</SectionLabel>
         <View style={{ alignItems: "center", paddingVertical: 4 }}>
-          <InterviewerAvatar interviewer={interviewer} activity={speaker ? "speaking" : "ready"} speaker={speaker} maxHeight={200} />
+          <InterviewerAvatar interviewer={interviewer} activity={speaker ? "speaking" : "ready"} speaker={speaker} maxHeight={250} greet scene="desk" />
         </View>
         <View style={{ flexDirection: "row", gap: 8 }}>
           {interviewers.map((item) => {
@@ -134,16 +134,16 @@ export default function SetupScreen() {
               <Pressable
                 key={item.value}
                 onPress={() => chooseInterviewer(item.value)}
-                style={{ flex: 1, alignItems: "center", gap: 2, paddingVertical: 11, borderRadius: 16, borderWidth: 1.5, borderColor: active ? item.tint : colors.border, backgroundColor: active ? `${item.tint}22` : colors.surfaceRaised }}
+                style={{ flex: 1, alignItems: "center", gap: 2, paddingVertical: 11, borderRadius: 16, borderWidth: 1.5, borderColor: active ? colors.primary : colors.border, backgroundColor: active ? colors.primary : colors.surface }}
               >
-                <Text style={{ color: active ? colors.text : colors.muted, fontWeight: "900", fontSize: 13 }}>{item.label}</Text>
-                <Text style={{ color: active ? item.tint : colors.faint, fontSize: 10, fontWeight: "700" }}>{item.detail}</Text>
+                <Text style={{ color: active ? colors.onInk : colors.text, fontFamily: fonts.heading, fontSize: 13 }}>{item.label}</Text>
+                <Text style={{ color: active ? colors.onInk : colors.muted, fontSize: 10, fontFamily: fonts.bodyMedium, opacity: 0.85 }}>{item.detail}</Text>
               </Pressable>
             );
           })}
         </View>
         <Pressable onPress={() => setVoiceSheetOpen(true)} style={{ alignSelf: "center", paddingVertical: 4 }}>
-          <Text style={{ color: colors.copper, fontSize: 12, fontWeight: "800" }}>🔊 Change mentor voices</Text>
+          <Text style={{ color: colors.copper, fontSize: 12, fontFamily: fonts.heading }}>🔊 Change mentor voices</Text>
         </Pressable>
       </Card>
 
@@ -189,7 +189,7 @@ export default function SetupScreen() {
             {timeSplit.map((item) => (
               <View key={item.techName} style={{ flexDirection: "row", justifyContent: "space-between" }}>
                 <Text style={{ color: colors.muted, fontSize: 13 }}>{item.techName}</Text>
-                <Text style={{ color: colors.accent, fontWeight: "800" }}>{item.minutes} min</Text>
+                <Text style={{ color: colors.text, fontFamily: fonts.mono }}>{item.minutes} min</Text>
               </View>
             ))}
           </View>

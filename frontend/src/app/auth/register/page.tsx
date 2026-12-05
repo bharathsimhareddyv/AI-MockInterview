@@ -124,7 +124,7 @@ export default function RegisterPage() {
 
   if (step === 2) {
     return (
-      <AuthFrame persona={persona} stageCaption={persona === "panel" ? "Bharath and Bhargavi will take turns, just like a real panel." : `${persona === "male" ? "Bharath" : "Bhargavi"} will run your next session.`}>
+      <AuthFrame persona={persona} stageCaption={persona === "panel" ? "Avik and Arvi will take turns, just like a real panel." : `${persona === "male" ? "Avik" : "Arvi"} will run your next session.`}>
         <Steps step={2} />
         <h1 className="text-[28px] font-bold leading-tight">{firstName ? `Nice to meet you, ${firstName}.` : "Set up your interview"}</h1>
         <p className="mt-1.5 text-sm text-taupe">Three quick choices so every question fits the job you want.</p>
@@ -172,7 +172,7 @@ export default function RegisterPage() {
   }
 
   return (
-    <AuthFrame persona="female" stageCaption="Bhargavi will help you find the right practice plan.">
+    <AuthFrame persona="female" stageCaption="Arvi will help you find the right practice plan.">
       <Steps step={1} />
       <h1 className="text-[28px] font-bold leading-tight">Create your account</h1>
       <p className="mt-1.5 text-sm text-taupe">Free to start. Takes under a minute.</p>

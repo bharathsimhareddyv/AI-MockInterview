@@ -41,7 +41,9 @@ export interface DashboardData {
     durationMin: number;
     status: string;
     createdAt: string;
+    score?: number | null;
   }>;
+  stats?: { completedSessions: number; scoredSessions: number; readinessScore: number | null; readinessDelta: number | null };
   techProgress: Array<{
     _id: string;
     techName: string;

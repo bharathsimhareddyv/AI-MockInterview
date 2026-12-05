@@ -3,7 +3,7 @@ import { Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { tap } from "@/components/ui";
 import { useAuth } from "@/contexts/AuthContext";
-import { colors } from "@/theme";
+import { colors, fonts } from "@/theme";
 
 const tabIcons: Record<string, string> = {
   dashboard: "⌂",
@@ -27,18 +27,18 @@ export default function TabsLayout() {
           height: 70 + insets.bottom,
           paddingTop: 6,
           paddingBottom: Math.max(insets.bottom, 8),
-          backgroundColor: "#0E1428",
+          backgroundColor: colors.surface,
           borderTopColor: colors.border,
           borderTopWidth: 1,
           elevation: 0,
         },
         tabBarActiveTintColor: colors.text,
         tabBarInactiveTintColor: colors.faint,
-        tabBarLabelStyle: { fontSize: 10.5, fontWeight: "800", lineHeight: 14 },
+        tabBarLabelStyle: { fontSize: 10.5, fontFamily: fonts.bodySemibold, lineHeight: 14 },
         tabBarItemStyle: { paddingVertical: 2 },
         tabBarIcon: ({ focused, color }) => (
-          <View style={{ width: 44, height: 26, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: focused ? colors.primarySoft : "transparent" }}>
-            <Text style={{ color: focused ? "#C4B5FD" : color, fontSize: 17, fontWeight: focused ? "900" : "500" }}>{tabIcons[route.name] ?? "•"}</Text>
+          <View style={{ width: 44, height: 26, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: focused ? colors.primary : "transparent" }}>
+            <Text style={{ color: focused ? colors.onInk : color, fontSize: 16 }}>{tabIcons[route.name] ?? "•"}</Text>
           </View>
         ),
       })}

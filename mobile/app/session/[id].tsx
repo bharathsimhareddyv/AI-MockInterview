@@ -3,7 +3,6 @@ import * as Print from "expo-print";
 import { router, useLocalSearchParams } from "expo-router";
 import * as SecureStore from "expo-secure-store";
 import * as Sharing from "expo-sharing";
-import { LinearGradient } from "expo-linear-gradient";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -22,13 +21,13 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { InterviewerAvatar, VoiceWave, mentorName, type AvatarActivity, type Interviewer } from "@/components/InterviewerAvatar";
-import { MentorCharacter, type MentorPerson } from "@/components/MentorCharacter";
-import { Backdrop, Button, Card, Notice, tap } from "@/components/ui";
+import { PERSONA, type MentorPerson } from "@/avatars/models";
+import { Button, Card, Notice, tap } from "@/components/ui";
 import { VoiceSettingsSheet } from "@/components/VoiceSettingsSheet";
 import { useAuth } from "@/contexts/AuthContext";
 import { API_BASE_URL, apiFetch, type InterviewMode } from "@/lib/api";
 import { cleanForSpeech, speakSequence, splitIntoSegments, stopSpeaking, type SpeechSegment } from "@/lib/speech";
-import { APP_NAME, colors, gradients, page } from "@/theme";
+import { APP_NAME, colors, page, fonts } from "@/theme";
 
 type ChatMessage = {
   id: string;
@@ -51,7 +50,7 @@ const MIC_PREF_KEY = "mic-on-v1";
 const QUICK_REPLIES = ["Give me a hint", "Explain with an example", "Next question", "Can you repeat that?"];
 
 function assistantName(interviewer: Interviewer) {
-  return interviewer === "female" ? "Bhargavi" : interviewer === "male" ? "Bharath" : "Bharath & Bhargavi";
+  return interviewer === "female" ? "Arvi" : interviewer === "male" ? "Avik" : "Avik & Arvi";
 }
 
 function escapeHtml(text: string) {
@@ -66,18 +65,32 @@ function escapeHtml(text: string) {
 
 const normalize = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
+/**
+ * True when a microphone transcript is (mostly) the mentor's own spoken words
+ * picked up from the phone speaker, so it is not sent as the student's answer.
+ */
+function isEchoOf(transcript: string, spoken: string[]): boolean {
+  const heard = normalize(transcript);
+  if (!heard) return false;
+  const said = normalize(spoken.join(" "));
+  if (!said) return false;
+  if (heard.length >= 8 && said.includes(heard)) return true;
+  const words = heard.split(" ");
+  if (words.length < 3) return false;
+  const vocabulary = new Set(said.split(" "));
+  const overlap = words.filter((word) => vocabulary.has(word)).length / words.length;
+  return overlap >= 0.75;
+}
+
 function segmentsFor(message: ChatMessage, fallbackMode: Interviewer): SpeechSegment[] {
   return splitIntoSegments(message.text, message.mode ?? fallbackMode, message.startWith ?? "male");
 }
 
+/** Initial monogram next to chat bubbles (the live 3D model is on the stage / header). */
 function MentorFace({ person, size = 30 }: { person: MentorPerson; size?: number }) {
-  const characterSize = size * 1.9;
-  const tint = person === "female" ? colors.bhargavi : colors.bharath;
   return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, overflow: "hidden", borderWidth: 1.5, borderColor: tint, backgroundColor: person === "female" ? "#3B1D4A" : "#16264A" }}>
-      <View style={{ position: "absolute", left: size / 2 - characterSize / 2, top: size / 2 - characterSize * 1.3 * (112 / 260) }}>
-        <MentorCharacter person={person} mood="idle" size={characterSize} still />
-      </View>
+    <View style={{ width: size, height: size, borderRadius: size / 2, alignItems: "center", justifyContent: "center", backgroundColor: PERSONA[person].tint }}>
+      <Text style={{ color: colors.onInk, fontFamily: fonts.heading, fontSize: size * 0.42 }}>{PERSONA[person].name[0]}</Text>
     </View>
   );
 }
@@ -125,9 +138,9 @@ function MicButton({ micOn, listening, paused, onPress }: { micOn: boolean; list
         <Animated.View style={{ position: "absolute", width: 54, height: 54, borderRadius: 27, backgroundColor: colors.success, opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.45, 0] }), transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.6] }) }] }} />
       ) : null}
       {micOn ? (
-        <LinearGradient colors={paused ? ["#F59E0B", "#D97706"] : ["#10B981", "#22D3EE"]} style={{ width: 54, height: 54, borderRadius: 27, alignItems: "center", justifyContent: "center" }}>
+        <View style={{ width: 54, height: 54, borderRadius: 27, alignItems: "center", justifyContent: "center", backgroundColor: paused ? colors.warning : colors.success }}>
           <Text style={{ fontSize: 22 }}>🎙</Text>
-        </LinearGradient>
+        </View>
       ) : (
         <View style={{ width: 54, height: 54, borderRadius: 27, alignItems: "center", justifyContent: "center", backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: tint }}>
           <Text style={{ fontSize: 20, opacity: 0.55 }}>🎙</Text>
@@ -152,7 +165,7 @@ function ToolChip({ label, onPress, active, tint = colors.primary }: { label: st
         opacity: pressed ? 0.8 : 1,
       })}
     >
-      <Text style={{ color: active ? colors.text : colors.muted, fontSize: 12, fontWeight: "800" }}>{label}</Text>
+      <Text style={{ color: active ? colors.text : colors.muted, fontSize: 12, fontFamily: fonts.heading }}>{label}</Text>
     </Pressable>
   );
 }
@@ -218,6 +231,9 @@ export default function SessionScreen() {
   const sentThisRoundRef = useRef(false);
   const lastSentRef = useRef({ text: "", at: 0 });
   const micErrorStreakRef = useRef(0);
+  /** What the mentors said recently (echo filter) and when they stopped talking. */
+  const spokenRecentlyRef = useRef<string[]>([]);
+  const ttsEndedAtRef = useRef(0);
 
   tokenRef.current = token;
   interviewerRef.current = interviewer;
@@ -314,6 +330,11 @@ export default function SessionScreen() {
   useSpeechRecognitionEvent("result", (event) => {
     const transcript = event.results?.[0]?.transcript?.trim() ?? "";
     if (!transcript) return;
+    // Never treat audio heard while (or right after) a mentor speaks as the student's answer.
+    if (ttsSpeakingRef.current || Date.now() - ttsEndedAtRef.current < 700 || isEchoOf(transcript, spokenRecentlyRef.current)) {
+      setLiveCaption("");
+      return;
+    }
     if (!event.isFinal) {
       setLiveCaption(transcript);
       return;
@@ -353,9 +374,12 @@ export default function SessionScreen() {
   // ───────────────────────── speech output ─────────────────────────
   const finishSpeaking = useCallback(() => {
     ttsSpeakingRef.current = false;
+    ttsEndedAtRef.current = Date.now();
     setTtsSpeaking(false);
     setCurrentSpeaker(null);
-    if (micOnRef.current) scheduleListening(450);
+    // Android reports "done" slightly before the speaker goes quiet; wait so the mic
+    // doesn't catch the end of the mentor's sentence.
+    if (micOnRef.current) scheduleListening(950);
   }, [scheduleListening]);
 
   const speakMessage = useCallback((message: ChatMessage) => {
@@ -364,6 +388,7 @@ export default function SessionScreen() {
       .filter((segment) => segment.text);
     if (!segments.length) return;
     pauseListening();
+    spokenRecentlyRef.current = [...spokenRecentlyRef.current, ...segments.map((segment) => segment.text)].slice(-6);
     ttsSpeakingRef.current = true;
     setTtsSpeaking(true);
     void speakSequence(segments, {
@@ -628,7 +653,8 @@ export default function SessionScreen() {
     if (socketRef.current?.readyState === WebSocket.OPEN) socketRef.current.send(JSON.stringify({ type: "SET_INTERVIEWER", interviewer: next }));
     const greeting: SpeechSegment[] = next === "panel"
       ? [{ gender: "male", text: "We're both here now." }, { gender: "female", text: "Yes, let's continue together." }]
-      : [{ gender: next, text: next === "female" ? "Hi, Bhargavi here. Let's continue." : "Hi, Bharath here. Let's continue." }];
+      : [{ gender: next, text: next === "female" ? "Hi, Arvi here. Let's continue." : "Hi, Avik here. Let's continue." }];
+    spokenRecentlyRef.current = [...spokenRecentlyRef.current, ...greeting.map((segment) => segment.text)].slice(-6);
     ttsSpeakingRef.current = true;
     setTtsSpeaking(true);
     pauseListening();
@@ -688,10 +714,10 @@ export default function SessionScreen() {
     try {
       const noteItems = notes.map((note) => `<li>${escapeHtml(note)}</li>`).join("");
       const html = `<!doctype html><html><head><meta charset="utf-8"><style>
-        body{font-family:Arial,sans-serif;color:#1e1b4b;padding:28px}
-        h1{color:#6d28d9;margin-bottom:4px}p{color:#475569}
+        body{font-family:Arial,sans-serif;color:#323232;padding:28px}
+        h1{color:#323232;margin-bottom:4px}p{color:#6E6A66}
         li{margin:0 0 12px;line-height:1.55}
-        .meta{border-bottom:2px solid #c4b5fd;padding-bottom:14px;margin-bottom:20px}
+        .meta{border-bottom:2px solid #C86D51;padding-bottom:14px;margin-bottom:20px}
       </style></head><body>
         <h1>${escapeHtml(APP_NAME)}</h1>
         <div class="meta"><p>Session notes · ${escapeHtml(modeTitle)}</p>
@@ -717,7 +743,7 @@ export default function SessionScreen() {
   const minutes = String(Math.floor(elapsedSeconds / 60)).padStart(2, "0");
   const seconds = String(elapsedSeconds % 60).padStart(2, "0");
   const progress = durationMin ? Math.min(100, (elapsedSeconds / (durationMin * 60)) * 100) : 0;
-  const speakerTint = currentSpeaker === "female" ? colors.bhargavi : colors.bharath;
+  const speakerTint = currentSpeaker === "female" ? colors.arvi : colors.avik;
   const micPaused = micOn && !listening;
   const stageCaption = ttsSpeaking && currentLine
     ? currentLine
@@ -735,29 +761,28 @@ export default function SessionScreen() {
 
   return (
     <SafeAreaView style={page} edges={["top", "bottom"]}>
-      <Backdrop />
 
       {/* Header */}
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 8 }}>
         <Pressable onPress={() => router.replace("/(tabs)/dashboard")} style={{ width: 38, height: 38, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border }}>
-          <Text style={{ color: colors.text, fontSize: 18, fontWeight: "800" }}>‹</Text>
+          <Text style={{ color: colors.text, fontSize: 18, fontFamily: fonts.heading }}>‹</Text>
         </Pressable>
         <View style={{ flex: 1, gap: 4 }}>
-          <Text style={{ color: colors.text, fontWeight: "900", fontSize: 15 }} numberOfLines={1}>{modeTitle}</Text>
+          <Text style={{ color: colors.text, fontFamily: fonts.headingHeavy, fontSize: 15 }} numberOfLines={1}>{modeTitle}</Text>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: status === "connected" ? colors.success : colors.warning }} />
-            <Text style={{ color: status === "connected" ? colors.success : colors.warning, fontSize: 11, fontWeight: "700" }}>
+            <Text style={{ color: status === "connected" ? colors.success : colors.warning, fontSize: 11, fontFamily: fonts.bodySemibold }}>
               {status === "connected" ? `${minutes}:${seconds}${durationMin ? ` / ${durationMin}:00` : ""}` : status === "reconnecting" ? "Reconnecting" : status.charAt(0).toUpperCase() + status.slice(1)}
             </Text>
             {durationMin ? (
-              <View style={{ flex: 1, height: 3, borderRadius: 2, backgroundColor: "#ffffff14", overflow: "hidden", maxWidth: 90 }}>
+              <View style={{ flex: 1, height: 3, borderRadius: 2, backgroundColor: colors.primarySoft, overflow: "hidden", maxWidth: 90 }}>
                 <View style={{ width: `${progress}%`, height: 3, backgroundColor: progress > 85 ? colors.warning : colors.accent }} />
               </View>
             ) : null}
           </View>
         </View>
-        <Pressable onPress={() => { tap(); setConfirmEnd(true); }} style={{ paddingHorizontal: 14, paddingVertical: 9, borderRadius: 12, backgroundColor: "#F8717122", borderWidth: 1, borderColor: "#F8717166" }}>
-          <Text style={{ color: colors.danger, fontWeight: "900", fontSize: 12 }}>End</Text>
+        <Pressable onPress={() => { tap(); setConfirmEnd(true); }} style={{ paddingHorizontal: 14, paddingVertical: 9, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: `${colors.danger}55` }}>
+          <Text style={{ color: colors.danger, fontFamily: fonts.headingHeavy, fontSize: 12 }}>End</Text>
         </Pressable>
       </View>
 
@@ -766,12 +791,12 @@ export default function SessionScreen() {
         {(["stage", "chat"] as const).map((item) => (
           <Pressable key={item} onPress={() => { tap(); setView(item); }} style={{ flex: 1, borderRadius: 10, overflow: "hidden" }}>
             {view === item ? (
-              <LinearGradient colors={gradients.brand} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ paddingVertical: 8, alignItems: "center" }}>
-                <Text style={{ color: "#fff", fontWeight: "900", fontSize: 12 }}>{item === "stage" ? "🎭  Stage" : `💬  Chat${messages.length ? ` · ${messages.length}` : ""}`}</Text>
-              </LinearGradient>
+              <View style={{ paddingVertical: 8, alignItems: "center", backgroundColor: colors.primary }}>
+                <Text style={{ color: colors.onInk, fontFamily: fonts.bodySemibold, fontSize: 12 }}>{item === "stage" ? "🎭  Stage" : `💬  Chat${messages.length ? ` · ${messages.length}` : ""}`}</Text>
+              </View>
             ) : (
               <View style={{ paddingVertical: 8, alignItems: "center" }}>
-                <Text style={{ color: colors.muted, fontWeight: "800", fontSize: 12 }}>{item === "stage" ? "🎭  Stage" : `💬  Chat${messages.length ? ` · ${messages.length}` : ""}`}</Text>
+                <Text style={{ color: colors.muted, fontFamily: fonts.heading, fontSize: 12 }}>{item === "stage" ? "🎭  Stage" : `💬  Chat${messages.length ? ` · ${messages.length}` : ""}`}</Text>
               </View>
             )}
           </Pressable>
@@ -783,9 +808,9 @@ export default function SessionScreen() {
         {(["panel", "male", "female"] as Interviewer[]).map((item) => (
           <ToolChip
             key={item}
-            label={item === "panel" ? "👥 Both" : item === "male" ? "Bharath" : "Bhargavi"}
+            label={item === "panel" ? "👥 Both" : item === "male" ? "Avik" : "Arvi"}
             active={interviewer === item}
-            tint={item === "female" ? colors.bhargavi : item === "male" ? colors.bharath : colors.primary}
+            tint={item === "female" ? colors.arvi : item === "male" ? colors.avik : colors.primary}
             onPress={() => switchInterviewer(item)}
           />
         ))}
@@ -806,17 +831,17 @@ export default function SessionScreen() {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined} keyboardVerticalOffset={12}>
         {view === "stage" ? (
           <Pressable onPress={interruptMentor} style={{ flex: 1, marginHorizontal: 14, borderRadius: 26, overflow: "hidden", borderWidth: 1, borderColor: ttsSpeaking ? `${speakerTint}66` : colors.border }}>
-            <LinearGradient colors={gradients.stage} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }} />
+            <View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: colors.stage }} />
             <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 16, paddingVertical: 12, gap: 14 }}>
-              <InterviewerAvatar interviewer={interviewer} activity={avatarActivity} speaker={currentSpeaker} maxHeight={screenHeight * 0.33} />
-              <View style={{ width: "100%", borderRadius: 18, backgroundColor: "#0B102099", borderWidth: 1, borderColor: colors.border, padding: 14, gap: 6 }}>
+              <InterviewerAvatar interviewer={interviewer} activity={avatarActivity} speaker={currentSpeaker} maxHeight={screenHeight * 0.33} scene="desk" greet />
+              <View style={{ width: "100%", borderRadius: 18, backgroundColor: colors.surfaceGlass, borderWidth: 1, borderColor: colors.border, padding: 14, gap: 6 }}>
                 {ttsSpeaking && currentSpeaker ? (
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                     <VoiceWave active color={speakerTint} bars={5} height={12} />
-                    <Text style={{ color: speakerTint, fontSize: 11, fontWeight: "900", letterSpacing: 1 }}>{mentorName(currentSpeaker).toUpperCase()}</Text>
+                    <Text style={{ color: speakerTint, fontSize: 11, fontFamily: fonts.headingHeavy, letterSpacing: 1 }}>{mentorName(currentSpeaker).toUpperCase()}</Text>
                   </View>
                 ) : sending ? <TypingDots /> : null}
-                <Text style={{ color: colors.text, fontSize: 15, lineHeight: 22, fontWeight: "600" }} numberOfLines={5}>{stageCaption}</Text>
+                <Text style={{ color: colors.text, fontSize: 15, lineHeight: 22, fontFamily: fonts.bodyMedium }} numberOfLines={5}>{stageCaption}</Text>
               </View>
             </View>
           </Pressable>
@@ -825,14 +850,14 @@ export default function SessionScreen() {
             <Pressable onPress={() => { tap(); setView("stage"); }} style={{ flexDirection: "row", alignItems: "center", gap: 12, marginHorizontal: 14, paddingHorizontal: 12, paddingTop: 6, paddingBottom: 8, borderRadius: 18, backgroundColor: colors.surface, borderWidth: 1, borderColor: ttsSpeaking ? `${speakerTint}66` : colors.border }}>
               <InterviewerAvatar interviewer={interviewer} activity={avatarActivity} speaker={currentSpeaker} compact />
               <View style={{ flex: 1, gap: 3 }}>
-                <Text style={{ color: ttsSpeaking ? speakerTint : colors.muted, fontSize: 11, fontWeight: "900", letterSpacing: 0.6 }}>
+                <Text style={{ color: ttsSpeaking ? speakerTint : colors.muted, fontSize: 11, fontFamily: fonts.headingHeavy, letterSpacing: 0.6 }}>
                   {ttsSpeaking && currentSpeaker ? `${mentorName(currentSpeaker).toUpperCase()} IS SPEAKING` : avatarActivity.toUpperCase()}
                 </Text>
                 <Text style={{ color: colors.text, fontSize: 12, lineHeight: 17 }} numberOfLines={2}>{ttsSpeaking ? currentLine : "Tap to open the stage"}</Text>
               </View>
               {ttsSpeaking ? (
                 <Pressable onPress={interruptMentor} style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: colors.surfaceRaised }}>
-                  <Text style={{ color: colors.text, fontSize: 11, fontWeight: "800" }}>■ Stop</Text>
+                  <Text style={{ color: colors.text, fontSize: 11, fontFamily: fonts.heading }}>■ Stop</Text>
                 </Pressable>
               ) : null}
             </Pressable>
@@ -846,7 +871,7 @@ export default function SessionScreen() {
               {!messages.length ? (
                 <Card style={{ marginTop: 18, alignItems: "center", paddingVertical: 26 }}>
                   <Text style={{ fontSize: 30 }}>💬</Text>
-                  <Text style={{ color: colors.text, fontSize: 17, fontWeight: "800", textAlign: "center" }}>Your conversation starts here</Text>
+                  <Text style={{ color: colors.text, fontSize: 17, fontFamily: fonts.heading, textAlign: "center" }}>Your conversation starts here</Text>
                   <Text style={{ color: colors.muted, fontSize: 13, textAlign: "center" }}>Turn on the mic to talk hands-free, or type below.</Text>
                 </Card>
               ) : null}
@@ -854,9 +879,9 @@ export default function SessionScreen() {
                 if (message.role === "user") {
                   return (
                     <View key={message.id} style={{ alignSelf: "flex-end", maxWidth: "84%" }}>
-                      <LinearGradient colors={["#7C3AED", "#4F46E5"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ paddingHorizontal: 14, paddingVertical: 11, borderRadius: 20, borderBottomRightRadius: 6 }}>
-                        <Text style={{ color: "#fff", fontSize: 14.5, lineHeight: 21 }}>{message.text}</Text>
-                      </LinearGradient>
+                      <View style={{ paddingHorizontal: 14, paddingVertical: 11, borderRadius: 20, borderBottomRightRadius: 6, backgroundColor: colors.primary }}>
+                        <Text style={{ color: colors.onInk, fontSize: 14.5, lineHeight: 21, fontFamily: fonts.body }}>{message.text}</Text>
+                      </View>
                     </View>
                   );
                 }
@@ -864,19 +889,19 @@ export default function SessionScreen() {
                 return (
                   <View key={message.id} style={{ gap: 8 }}>
                     {segmentsFor(message, interviewer).map((segment, index, all) => {
-                      const tint = segment.gender === "female" ? colors.bhargavi : colors.bharath;
+                      const tint = segment.gender === "female" ? colors.arvi : colors.avik;
                       const isLast = index === all.length - 1;
                       return (
                         <View key={`${message.id}-${index}`} style={{ flexDirection: "row", alignItems: "flex-end", gap: 8, maxWidth: "92%" }}>
                           <MentorFace person={segment.gender} />
                           <View style={{ flexShrink: 1, gap: 4 }}>
-                            <Text style={{ color: tint, fontSize: 10.5, fontWeight: "900", letterSpacing: 0.8, marginLeft: 4 }}>{mentorName(segment.gender).toUpperCase()}</Text>
+                            <Text style={{ color: tint, fontSize: 10.5, fontFamily: fonts.headingHeavy, letterSpacing: 0.8, marginLeft: 4 }}>{mentorName(segment.gender).toUpperCase()}</Text>
                             <View style={{ backgroundColor: colors.surface, borderWidth: 1, borderColor: `${tint}44`, paddingHorizontal: 14, paddingVertical: 11, borderRadius: 20, borderBottomLeftRadius: 6 }}>
                               <Text style={{ color: colors.text, fontSize: 14.5, lineHeight: 21.5 }}>{segment.text}</Text>
                             </View>
                             {isLast && message.id !== streamingIdRef.current ? (
                               <Pressable onPress={() => { tap(); speakMessage(message); }} style={{ alignSelf: "flex-start", marginLeft: 6, paddingVertical: 2 }}>
-                                <Text style={{ color: colors.faint, fontSize: 11, fontWeight: "700" }}>🔊 Play again</Text>
+                                <Text style={{ color: colors.faint, fontSize: 11, fontFamily: fonts.bodySemibold }}>🔊 Play again</Text>
                               </Pressable>
                             ) : null}
                           </View>
@@ -896,10 +921,10 @@ export default function SessionScreen() {
               ) : null}
               {codeTask ? (
                 <Card glow>
-                  <Text style={{ color: colors.accent, fontSize: 10, fontWeight: "900", letterSpacing: 1 }}>CODING TASK · {codeTask.language.toUpperCase()}</Text>
-                  <Text style={{ color: colors.text, fontSize: 17, fontWeight: "800" }}>{codeTask.title}</Text>
+                  <Text style={{ color: colors.accent, fontSize: 10, fontFamily: fonts.headingHeavy, letterSpacing: 1 }}>CODING TASK · {codeTask.language.toUpperCase()}</Text>
+                  <Text style={{ color: colors.text, fontSize: 17, fontFamily: fonts.heading }}>{codeTask.title}</Text>
                   <Text style={{ color: colors.muted, fontSize: 13, lineHeight: 19 }}>{codeTask.description}</Text>
-                  <TextInput value={code} onChangeText={setCode} multiline autoCapitalize="none" autoCorrect={false} style={{ minHeight: 140, backgroundColor: colors.backgroundDeep, borderRadius: 14, borderWidth: 1, borderColor: colors.border, color: "#C4F1F9", padding: 12, fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace", fontSize: 13, textAlignVertical: "top" }} />
+                  <TextInput value={code} onChangeText={setCode} multiline autoCapitalize="none" autoCorrect={false} style={{ minHeight: 140, backgroundColor: colors.backgroundDeep, borderRadius: 14, borderWidth: 1, borderColor: colors.border, color: colors.text, padding: 12, fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace", fontSize: 13, textAlignVertical: "top" }} />
                   <Button title="Submit solution" onPress={submitCode} />
                 </Card>
               ) : null}
@@ -914,7 +939,7 @@ export default function SessionScreen() {
 
         {/* Mic status + composer */}
         <View style={{ paddingHorizontal: 14, paddingTop: 8, paddingBottom: 6, gap: 6 }}>
-          <Text style={{ color: !micOn ? colors.faint : micPaused ? colors.warning : colors.success, fontSize: 11.5, fontWeight: "700", textAlign: "center" }} numberOfLines={2}>
+          <Text style={{ color: !micOn ? colors.faint : micPaused ? colors.warning : colors.success, fontSize: 11.5, fontFamily: fonts.bodySemibold, textAlign: "center" }} numberOfLines={2}>
             {micHint}
           </Text>
           <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
@@ -935,9 +960,9 @@ export default function SessionScreen() {
               disabled={!input.trim() || status !== "connected"}
               style={{ opacity: input.trim() && status === "connected" ? 1 : 0.45 }}
             >
-              <LinearGradient colors={gradients.brand} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: 54, height: 54, borderRadius: 27, alignItems: "center", justifyContent: "center" }}>
-                <Text style={{ color: "#fff", fontWeight: "900", fontSize: 20 }}>↑</Text>
-              </LinearGradient>
+              <View style={{ width: 54, height: 54, borderRadius: 27, alignItems: "center", justifyContent: "center", backgroundColor: colors.primary }}>
+                <Text style={{ color: colors.onInk, fontFamily: fonts.heading, fontSize: 20 }}>↑</Text>
+              </View>
             </Pressable>
           </View>
         </View>
@@ -953,11 +978,11 @@ export default function SessionScreen() {
 
       {/* End confirmation */}
       <Modal visible={confirmEnd} transparent animationType="fade" onRequestClose={() => setConfirmEnd(false)}>
-        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#000000AA", padding: 24 }}>
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#32323266", padding: 24 }}>
           <Card style={{ width: "100%", maxWidth: 360, alignItems: "center", backgroundColor: colors.surfaceRaised }}>
             <Text style={{ fontSize: 30 }}>🏁</Text>
-            <Text style={{ color: colors.text, fontSize: 19, fontWeight: "900" }}>End this session?</Text>
-            <Text style={{ color: colors.muted, fontSize: 13, lineHeight: 19, textAlign: "center" }}>Bharath and Bhargavi will prepare your feedback report.</Text>
+            <Text style={{ color: colors.text, fontSize: 19, fontFamily: fonts.headingHeavy }}>End this session?</Text>
+            <Text style={{ color: colors.muted, fontSize: 13, lineHeight: 19, textAlign: "center" }}>Avik and Arvi will prepare your feedback report.</Text>
             <View style={{ flexDirection: "row", gap: 10, alignSelf: "stretch" }}>
               <Button title="Keep going" variant="secondary" onPress={() => setConfirmEnd(false)} style={{ flex: 1 }} />
               <Button title="End & report" variant="danger" onPress={endSession} style={{ flex: 1 }} />
@@ -968,16 +993,16 @@ export default function SessionScreen() {
 
       {/* Notes */}
       <Modal visible={notesOpen} transparent animationType="slide" onRequestClose={() => setNotesOpen(false)}>
-        <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "#000000AA" }}>
+        <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "#32323266" }}>
           <View style={{ maxHeight: "88%", borderTopLeftRadius: 26, borderTopRightRadius: 26, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 18, paddingTop: 12, paddingBottom: 24 }}>
             <View style={{ alignSelf: "center", width: 44, height: 5, borderRadius: 3, backgroundColor: colors.borderStrong, marginBottom: 12 }} />
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
               <View>
-                <Text style={{ color: colors.text, fontSize: 19, fontWeight: "900" }}>Session notes</Text>
+                <Text style={{ color: colors.text, fontSize: 19, fontFamily: fonts.headingHeavy }}>Session notes</Text>
                 <Text style={{ color: colors.muted, fontSize: 12 }}>{notes.length} note{notes.length === 1 ? "" : "s"} · export as PDF anytime</Text>
               </View>
               <Pressable accessibilityRole="button" onPress={() => setNotesOpen(false)} style={{ padding: 8 }}>
-                <Text style={{ color: colors.copper, fontWeight: "800" }}>Close</Text>
+                <Text style={{ color: colors.copper, fontFamily: fonts.heading }}>Close</Text>
               </Pressable>
             </View>
             {notesError ? <Text style={{ color: colors.red, fontSize: 12, marginBottom: 8 }}>{notesError}</Text> : null}
@@ -985,9 +1010,9 @@ export default function SessionScreen() {
               {notes.length ? notes.map((note, index) => (
                 <View key={`note-${index}`} style={{ borderRadius: 16, padding: 14, backgroundColor: colors.surface, borderLeftWidth: 3, borderLeftColor: colors.accent, gap: 6 }}>
                   <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                    <Text style={{ color: colors.accent, fontWeight: "900", fontSize: 10, letterSpacing: 1 }}>NOTE {index + 1}</Text>
+                    <Text style={{ color: colors.accent, fontFamily: fonts.headingHeavy, fontSize: 10, letterSpacing: 1 }}>NOTE {index + 1}</Text>
                     <Pressable accessibilityRole="button" accessibilityLabel={`Delete note ${index + 1}`} onPress={() => setNotes((current) => current.filter((_, noteIndex) => noteIndex !== index))}>
-                      <Text style={{ color: colors.red, fontWeight: "800", fontSize: 12 }}>Remove</Text>
+                      <Text style={{ color: colors.red, fontFamily: fonts.heading, fontSize: 12 }}>Remove</Text>
                     </Pressable>
                   </View>
                   <Text style={{ color: colors.text, fontSize: 14, lineHeight: 21 }}>{note}</Text>

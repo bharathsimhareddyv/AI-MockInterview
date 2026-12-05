@@ -493,7 +493,7 @@ export async function normalizeToEnglish(text: string): Promise<string> {
   if (!text || !NON_ENGLISH_SCRIPT_RE.test(text)) return text;
   const leadingSpace = /^\s*/.exec(text)?.[0] ?? "";
   const trailingSpace = /\s*$/.exec(text)?.[0] ?? "";
-  const prompt = `Convert or translate this spoken-audio transcript fragment into natural English (Latin alphabet only). Keep it concise and preserve the speaker's intended English words if it was phonetic Indian-English (for example "गुड मॉर्निंग भारत" -> "Good morning Bharath"). Return ONLY the English text:\n${text.trim()}`;
+  const prompt = `Convert or translate this spoken-audio transcript fragment into natural English (Latin alphabet only). Keep it concise and preserve the speaker's intended English words if it was phonetic Indian-English (for example "गुड मॉर्निंग अविक" -> "Good morning Avik"). Return ONLY the English text:\n${text.trim()}`;
 
   for (const provider of getProviderOrder()) {
     try {

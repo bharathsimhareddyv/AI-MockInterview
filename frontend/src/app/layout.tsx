@@ -13,7 +13,7 @@ const appName = process.env.NEXT_PUBLIC_APP_NAME ?? "AI Mentor Studio";
 
 export const metadata: Metadata = {
   title: { default: appName, template: `%s | ${appName}` },
-  description: "Practice live voice interviews and mentor classes with Bharath and Bhargavi, your AI mentors.",
+  description: "Practice live voice interviews and mentor classes with Avik and Arvi, your AI mentors.",
   icons: { icon: "/logo.png", apple: "/logo.png" },
 };
 

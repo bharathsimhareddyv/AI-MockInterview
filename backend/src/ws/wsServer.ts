@@ -14,6 +14,23 @@ import { generateChatReply, getGeminiClient, getGeminiLiveModel, getRuntimePrima
 import { PROVIDERS } from "../services/aiProviders";
 import { appendTranscript, buildTechProgressSummary } from "../services/interviewService";
 
+/** "Good morning" / "Good afternoon" / "Good evening" in APP_TIMEZONE. */
+function timeOfDayGreeting(date = new Date()): string {
+  let hour = date.getHours();
+  try {
+    hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: env.APP_TIMEZONE, hour: "2-digit", hourCycle: "h23" }).format(date));
+  } catch { /* invalid timezone: fall back to server time */ }
+  if (hour >= 5 && hour < 12) return "Good morning";
+  if (hour >= 12 && hour < 17) return "Good afternoon";
+  return "Good evening";
+}
+
+/** How every session opens: a time-of-day hello by name, a quick "how are you", then the plan. */
+function openingGreeting(speakerName: string, studentName: string): string {
+  const first = studentName.trim().split(/s+/)[0] || "there";
+  return `Open with a warm, natural greeting: say "${timeOfDayGreeting()}, ${first}!", introduce yourself as ${speakerName}, and ask how they are doing today. Keep it to two or three short sentences.`;
+}
+
 const PROACTIVE_ROTATE_MS = 8 * 60_000; // Reconnect proactively before Live session timeout
 const MAX_GEMINI_RECONNECT_ATTEMPTS = 8;
 const RECONNECT_BASE_DELAY_MS = 1_000;
@@ -112,7 +129,7 @@ const promptCandidates = [
 const promptPath = promptCandidates.find((candidate) => fs.existsSync(candidate));
 const bharathPrompt = promptPath
   ? fs.readFileSync(promptPath, "utf8")
-  : "You are Bharath, a warm AI-powered interview mentor. Ask one question at a time and give concise feedback.";
+  : "You are Avik, a warm AI-powered interview mentor. Ask one question at a time and give concise feedback.";
 
 const toolDeclarations: FunctionDeclaration[] = [
   { name: "next_topic", description: "Move to the next configured interview topic.", parameters: { type: "object", properties: { topic: { type: "string" } }, required: ["topic"] } as any },
@@ -252,11 +269,11 @@ async function handleMessage(ws: WebSocket, ctx: WsClientContext, raw: RawData, 
 function applyInterviewerPersona(template: string, interviewer: InterviewerChoice): string {
   const persona =
     interviewer === "female"
-      ? "Bhargavi"
+      ? "Arvi"
       : interviewer === "male"
-      ? "Bharath"
-        : "Bharath (speaking alongside Bhargavi on the interview panel)";
-  const shortName = interviewer === "female" ? "Bhargavi" : "Bharath";
+      ? "Avik"
+        : "Avik (speaking alongside Arvi on the interview panel)";
+  const shortName = interviewer === "female" ? "Arvi" : "Avik";
   return template
     .replaceAll("{{interviewer_persona}}", persona)
     .replaceAll("{{interviewer_name}}", shortName);
@@ -273,14 +290,14 @@ async function switchInterviewerVoice(ws: WebSocket, ctx: WsClientContext, nextI
 
   const label =
     nextInterviewer === "female"
-      ? "Bhargavi (female interviewer)"
+      ? "Arvi (female interviewer)"
       : nextInterviewer === "male"
-        ? "Bharath (male interviewer)"
-        : "both Bharath and Bhargavi (panel)";
+        ? "Avik (male interviewer)"
+        : "both Avik and Arvi (panel)";
 
   if (nextVoice === ctx.voiceName && ctx.geminiSession && !ctx.isReconnectingGemini) {
     ctx.geminiSession.sendClientContent({
-      turns: [{ role: "user", parts: [{ text: `The student selected ${label}. Continue naturally in English as ${nextInterviewer === "female" ? "Bhargavi" : "Bharath"}.` }] }],
+      turns: [{ role: "user", parts: [{ text: `The student selected ${label}. Continue naturally in English as ${nextInterviewer === "female" ? "Arvi" : "Avik"}.` }] }],
       turnComplete: true,
     });
     return;
@@ -298,7 +315,7 @@ async function switchInterviewerVoice(ws: WebSocket, ctx: WsClientContext, nextI
     /* ignore */
   }
 
-  sendJson(ws, { type: "RECONNECTING", attempt: 1, maxAttempts: MAX_GEMINI_RECONNECT_ATTEMPTS, reason: `Switching voice to ${nextInterviewer === "female" ? "Bhargavi" : "Bharath"}` });
+  sendJson(ws, { type: "RECONNECTING", attempt: 1, maxAttempts: MAX_GEMINI_RECONNECT_ATTEMPTS, reason: `Switching voice to ${nextInterviewer === "female" ? "Arvi" : "Avik"}` });
   try {
     const newSession = await openGeminiSession(ws, ctx);
     if (ctx.closed || ws.readyState !== WebSocket.OPEN) {
@@ -500,11 +517,11 @@ async function startSession(ws: WebSocket, ctx: WsClientContext, msg: Extract<Cl
     if (ctx.providerMode === "live_audio" && ctx.geminiSession) {
       sendJson(ws, { type: "PROVIDER_STATUS", provider: "gemini", mode: "live_audio" });
       if (!isResuming) {
-        const speakerName = ctx.interviewer === "female" ? "Bhargavi" : "Bharath";
+        const speakerName = ctx.interviewer === "female" ? "Arvi" : "Avik";
         const openingPrompt =
           interview.mode === "communication"
-            ? `Begin the communication coaching session now in English only. Greet the student warmly as ${speakerName}, explain that you will help them improve spoken clarity, confidence, and phrasing, and invite them to introduce themselves or pick a communication topic.`
-            : `Begin the session now in English only. Greet the student warmly as ${speakerName}, mention the topics configured for today, and invite them to either tell you which concept they want to focus on or answer your quick warm-up question.`;
+            ? `Begin the communication coaching session now in English only. ${openingGreeting(speakerName, user.name)} Then explain that you will help them improve spoken clarity, confidence, and phrasing, and invite them to introduce themselves or pick a communication topic.`
+            : `Begin the session now in English only. ${openingGreeting(speakerName, user.name)} Then mention the topics configured for today, and invite them to either tell you which concept they want to focus on or answer your quick warm-up question.`;
         ctx.geminiSession.sendClientContent({
           turns: [{
             role: "user",
@@ -514,7 +531,7 @@ async function startSession(ws: WebSocket, ctx: WsClientContext, msg: Extract<Cl
         });
       } else if (!ctx.resumptionHandle) {
         const recentTurns = await Transcript.find({ interviewId: interview._id }).sort({ seq: -1 }).limit(8).lean();
-        const summaryLines = recentTurns.reverse().map((turn) => `${turn.speaker === "bharath" ? "Bharath" : "Candidate"}: ${turn.text}`).join("\n");
+        const summaryLines = recentTurns.reverse().map((turn) => `${turn.speaker === "bharath" ? "Avik" : "Candidate"}: ${turn.text}`).join("\n");
         ctx.geminiSession.sendClientContent({
           turns: [{
             role: "user",
@@ -535,7 +552,7 @@ async function startSession(ws: WebSocket, ctx: WsClientContext, msg: Extract<Cl
       if (!isResuming) {
         ctx.chatHistory.push({
           role: "user",
-          text: "Begin the session now. Greet the student warmly as Bharath, mention the topics configured for today, and invite them to choose a concept or answer your warm-up question.",
+          text: `Begin the session now. ${openingGreeting(ctx.interviewer === "female" ? "Arvi" : "Avik", user.name)} Then mention the topics configured for today, and invite them to choose a concept or answer your warm-up question.`,
         });
         await runFallbackChatTurn(ws, ctx);
       } else {

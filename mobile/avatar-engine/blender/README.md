@@ -6,8 +6,8 @@ teeth, and the 52 ARKit + 15 Oculus viseme shape keys used for lip-sync.
 
 Run from this folder (Blender 5.x):
 
-    "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --python build_face.py -- bharath.json
-    "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --python build_face.py -- bhargavi.json
+    "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --python build_face.py -- avik.json
+    "C:\Program Files\Blender Foundation\Blender 5.3\blender.exe" -b --python build_face.py -- arvi.json
 
 Then copy the outputs to `frontend/public/avatar/` as well.
 

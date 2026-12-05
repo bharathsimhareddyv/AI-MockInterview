@@ -1,6 +1,6 @@
 /**
  * @file frontend/src/app/page.tsx
- * Landing page: animated welcome, then Bharath & Bhargavi greet the visitor.
+ * Landing page: animated welcome, then Avik & Arvi greet the visitor.
  */
 "use client";
 
@@ -11,12 +11,12 @@ import { APP_NAME, BrandLink, Logo } from "@/components/brand/Brand";
 import { useAuth } from "@/contexts/AuthContext";
 
 const greeting = [
-  { speaker: 0 as const, text: "Hello! I'm Bharath. Welcome to AI Mentor Studio." },
-  { speaker: 1 as const, text: "And I'm Bhargavi. We'll help you practise interviews, learn new topics and speak with confidence." },
+  { speaker: 0 as const, text: "Hello! I'm Avik. Welcome to AI Mentor Studio." },
+  { speaker: 1 as const, text: "And I'm Arvi. We'll help you practise interviews, learn new topics and speak with confidence." },
 ];
 
 const features = [
-  { icon: "🎙", title: "Live voice interviews", text: "Talk naturally. Bharath and Bhargavi listen, follow up and adapt to your level." },
+  { icon: "🎙", title: "Live voice interviews", text: "Talk naturally. Avik and Arvi listen, follow up and adapt to your level." },
   { icon: "📚", title: "Mentor classes", text: "Step-by-step lessons with live notes you can export as a PDF." },
   { icon: "🗣", title: "Communication studio", text: "Practise introductions, STAR stories and fluent, confident English." },
   { icon: "📈", title: "Detailed reports", text: "Question-by-question analysis, scores, mistakes to fix and a study plan." },
@@ -110,7 +110,7 @@ export default function HomePage() {
             Walk in prepared.<br /><span className="text-gradient">Leave confident.</span>
           </h1>
           <p className="mt-5 max-w-xl text-lg leading-relaxed text-slate-400">
-            Practise real interviews by voice with <b className="text-blue-300">Bharath</b> and <b className="text-pink-300">Bhargavi</b>.
+            Practise real interviews by voice with <b className="text-blue-300">Avik</b> and <b className="text-pink-300">Arvi</b>.
             Get instant feedback, live class notes and a detailed report after every session.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
@@ -128,7 +128,7 @@ export default function HomePage() {
             <div className="mx-2 mb-2 mt-3 min-h-[88px] rounded-2xl border border-white/10 bg-[#0B1020]/70 p-4">
               {current ? (
                 <>
-                  <p className={`text-[11px] font-black uppercase tracking-[0.2em] ${current.speaker === 1 ? "text-pink-300" : "text-blue-300"}`}>{current.speaker === 1 ? "Bhargavi" : "Bharath"}</p>
+                  <p className={`text-[11px] font-black uppercase tracking-[0.2em] ${current.speaker === 1 ? "text-pink-300" : "text-blue-300"}`}>{current.speaker === 1 ? "Arvi" : "Avik"}</p>
                   <p key={line} className="mt-1 animate-fade-in-up text-[15px] font-medium leading-relaxed text-slate-100">{current.text}</p>
                 </>
               ) : <p className="text-sm text-slate-500">Your mentors are joining…</p>}
