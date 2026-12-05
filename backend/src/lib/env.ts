@@ -60,6 +60,15 @@ const envSchema = z.object({
   ADMIN_EMAIL: z.string().email().optional(),
   ADMIN_PASSWORD: z.string().min(8).optional(),
 
+  // ─── Admin recovery (/admin/api/resetpassword) ──────────────────────────────
+  // bcrypt hash of the normalised (trimmed, lower-case) answer to the admin
+  // security question. Unset = recovery disabled. Generate with:
+  //   node -e "console.log(require('bcryptjs').hashSync('answer'.trim().toLowerCase(), 12))"
+  ADMIN_RECOVERY_ANSWER_HASH: z.string().startsWith("$2").optional(),
+  ADMIN_RECOVERY_QUESTION: z.string().default("What is your mother's name?"),
+  /** Timezone used to bucket activity into calendar days for analytics. */
+  APP_TIMEZONE: z.string().default("Asia/Kolkata"),
+
   // ─── CORS ───────────────────────────────────────────────────────────────────
   WEB_ORIGIN: z.string().default("http://localhost:3000"),
   ALLOWED_ORIGINS: z

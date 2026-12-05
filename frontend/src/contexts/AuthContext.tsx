@@ -34,6 +34,10 @@ export interface AuthUser {
     goal?: string;
     addedAt: string;
   }>;
+  targetRole?: string;
+  experienceLevel?: "student" | "fresher" | "junior" | "mid" | "senior";
+  preferredInterviewer?: "male" | "female" | "panel";
+  onboardedAt?: string;
 }
 
 interface AuthState {

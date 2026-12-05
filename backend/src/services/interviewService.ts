@@ -199,26 +199,54 @@ export interface DashboardData {
     monthlyMinutesUsed: number;
     monthlyMinutesQuota: number;
     technologies: unknown[];
+    targetRole?: string;
+    experienceLevel?: string;
+    preferredInterviewer?: string;
   };
-  recentInterviews: unknown[];
+  /** Latest sessions, each with its report score (null when not evaluated). */
+  recentInterviews: Array<Record<string, unknown> & { score: number | null }>;
   techProgress: unknown[];
+  stats: {
+    completedSessions: number;
+    scoredSessions: number;
+    /** Recency-weighted mean of the last 5 scores (weights 5..1), null without reports. */
+    readinessScore: number | null;
+    /** Readiness change vs. the same calculation one report earlier. */
+    readinessDelta: number | null;
+  };
+}
+
+function weightedReadiness(scoresNewestFirst: number[]): number | null {
+  const recent = scoresNewestFirst.slice(0, 5);
+  if (!recent.length) return null;
+  let total = 0;
+  let weights = 0;
+  recent.forEach((score, index) => { const weight = 5 - index; total += score * weight; weights += weight; });
+  return Math.round(total / weights);
 }
 
 export async function getDashboardData(
   userId: string
 ): Promise<DashboardData> {
-  const [user, recentInterviews, techProgress] = await Promise.all([
+  const [user, recentInterviews, techProgress, completedSessions, reports] = await Promise.all([
     User.findById(userId).select(
-      "name email monthlyMinutesUsed monthlyMinutesQuota technologies"
+      "name email monthlyMinutesUsed monthlyMinutesQuota technologies targetRole experienceLevel preferredInterviewer"
     ),
     Interview.find({ userId })
       .sort({ createdAt: -1 })
-      .limit(10)
+      .limit(12)
       .lean(),
     TechProgress.find({ userId }).sort({ lastPracticedAt: -1 }).lean(),
+    Interview.countDocuments({ userId, status: "completed" }),
+    Report.find({ userId }).select("interviewId overallScore createdAt").sort({ createdAt: -1 }).lean(),
   ]);
 
   if (!user) throw new Error("User not found");
+
+  const scoreByInterview = new Map(reports.map((report) => [String(report.interviewId), report.overallScore]));
+  const scores = reports.map((report) => report.overallScore);
+  const readiness = weightedReadiness(scores);
+  const previous = weightedReadiness(scores.slice(1));
 
   return {
     user: {
@@ -227,9 +255,24 @@ export async function getDashboardData(
       monthlyMinutesUsed: user.monthlyMinutesUsed,
       monthlyMinutesQuota: user.monthlyMinutesQuota,
       technologies: user.technologies,
+      targetRole: user.targetRole,
+      experienceLevel: user.experienceLevel,
+      preferredInterviewer: user.preferredInterviewer,
     },
-    recentInterviews,
+    recentInterviews: recentInterviews.map((interview) => ({
+      ...interview,
+      plan: undefined,
+      rollingSummary: undefined,
+      geminiResumptionHandle: undefined,
+      score: scoreByInterview.get(String(interview._id)) ?? null,
+    })),
     techProgress,
+    stats: {
+      completedSessions,
+      scoredSessions: reports.length,
+      readinessScore: readiness,
+      readinessDelta: readiness !== null && previous !== null ? readiness - previous : null,
+    },
   };
 }
 

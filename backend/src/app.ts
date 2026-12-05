@@ -19,6 +19,7 @@ import { interviewsRouter } from "./routes/interviews";
 import { reportsRouter } from "./routes/reports";
 import { adminRouter } from "./routes/admin";
 import { csrfProtection } from "./middleware/csrf";
+import { recoveryRouter } from "./routes/recovery";
 
 export function createApp() {
   const app = express();
@@ -62,6 +63,7 @@ export function createApp() {
   app.use("/api/interviews", interviewsRouter);
   app.use("/api/reports", reportsRouter);
   app.use("/api/admin", adminRouter);
+  app.use("/api/recovery", recoveryRouter);
 
   // ─── 404 ────────────────────────────────────────────────────────────────
   app.use((_req: Request, res: Response) => {

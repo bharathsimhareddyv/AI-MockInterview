@@ -12,6 +12,14 @@ module.exports = {
   theme: {
     extend: {
       colors: {
+        // Atelier (light) design system — see src/components/atelier/README.md
+        canvas: "#F5F1EC",
+        stage: "#DDD0C8",
+        ink: "#323232",
+        taupe: "#6E6A66",
+        clay: { DEFAULT: "#C86D51", soft: "#F3E3DC" },
+        moss: { DEFAULT: "#2E6F40", soft: "#E1ECE3" },
+        line: "rgba(50,50,50,0.10)",
         navy: {
           950: "#0B1020",
           900: "#0E1428",
@@ -58,6 +66,7 @@ module.exports = {
       fontFamily: {
         sans: ["Inter", "ui-sans-serif", "system-ui"],
         display: ["Outfit", "Inter", "ui-sans-serif", "system-ui"],
+        jakarta: ["Plus Jakarta Sans", "Inter", "ui-sans-serif", "system-ui"],
         mono: ["JetBrains Mono", "ui-monospace", "SFMono-Regular"],
       },
       keyframes: {

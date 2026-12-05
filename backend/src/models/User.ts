@@ -36,6 +36,8 @@ const TechnologyEmbedSchema = new Schema<ITechnology>(
 // ─── Main document ────────────────────────────────────────────────────────────
 
 export type UserRole = "student" | "admin";
+export type ExperienceLevel = "student" | "fresher" | "junior" | "mid" | "senior";
+export type InterviewerPersona = "male" | "female" | "panel";
 
 export interface IUser extends Document {
   name: string;
@@ -52,6 +54,11 @@ export interface IUser extends Document {
   monthlyMinutesUsed: number;
   monthlyMinutesQuota: number;
   technologies: ITechnology[];
+  /** Onboarding: the job the student is preparing for, e.g. "Frontend Engineer". */
+  targetRole?: string;
+  experienceLevel?: ExperienceLevel;
+  preferredInterviewer?: InterviewerPersona;
+  onboardedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -78,6 +85,10 @@ const UserSchema = new Schema<IUser>(
     monthlyMinutesUsed: { type: Number, default: 0, min: 0 },
     monthlyMinutesQuota: { type: Number, default: 300, min: 0 },
     technologies: { type: [TechnologyEmbedSchema], default: [] },
+    targetRole: { type: String, trim: true, maxlength: 80 },
+    experienceLevel: { type: String, enum: ["student", "fresher", "junior", "mid", "senior"] },
+    preferredInterviewer: { type: String, enum: ["male", "female", "panel"], default: "panel" },
+    onboardedAt: { type: Date },
   },
   {
     timestamps: true,

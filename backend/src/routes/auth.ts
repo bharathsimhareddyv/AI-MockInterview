@@ -27,6 +27,7 @@ import { sendMail, resetPasswordTemplate } from "../lib/mailer";
 import { sanitize } from "../lib/sanitize";
 import { env } from "../lib/env";
 import { authenticate } from "../middleware/auth";
+import { recordActivity } from "../lib/activity";
 
 export const authRouter = Router();
 
@@ -120,6 +121,7 @@ authRouter.post("/register", authLimiter, async (req: Request, res: Response) =>
   const rawRefresh = signRefreshToken(payload);
   await RefreshToken.create({ userId: user._id, tokenHash: hashToken(rawRefresh), expiresAt: new Date(Date.now() + 7 * 86_400_000) });
   setRefreshCookie(res, rawRefresh, true);
+  recordActivity(user._id, "login");
 
   res.status(201).json({
     accessToken,
@@ -146,6 +148,7 @@ authRouter.post("/login", authLimiter, async (req: Request, res: Response) => {
 
   await RefreshToken.create({ userId: user._id, tokenHash: hashToken(rawRefresh), expiresAt: new Date(Date.now() + 7 * 86_400_000) });
   setRefreshCookie(res, rawRefresh, rememberMe);
+  recordActivity(user._id, "login");
 
   res.json({
     accessToken,
@@ -168,6 +171,7 @@ authRouter.post("/google", authLimiter, async (req: Request, res: Response) => {
     const rawRefresh = signRefreshToken(payload);
     await RefreshToken.create({ userId: user._id, tokenHash: hashToken(rawRefresh), expiresAt: new Date(Date.now() + 7 * 86_400_000) });
     setRefreshCookie(res, rawRefresh, true);
+    recordActivity(user._id, "login");
     res.json({ accessToken, user: { id: String(user._id), name: user.name, email: user.email, role: user.role, avatarUrl: user.avatarUrl } });
   } catch { res.status(502).json({ error: "Could not verify Google sign-in" }); }
 });
@@ -193,6 +197,7 @@ authRouter.post("/refresh", async (req: Request, res: Response) => {
   const newRefresh = signRefreshToken(claims);
   await RefreshToken.create({ userId: stored.userId, tokenHash: hashToken(newRefresh), expiresAt: new Date(Date.now() + 7 * 86_400_000) });
   setRefreshCookie(res, newRefresh);
+  recordActivity(stored.userId, "visit");
 
   res.json({ accessToken: signAccessToken(claims) });
 });
@@ -264,7 +269,7 @@ authRouter.post("/reset-password", authLimiter, async (req: Request, res: Respon
 
 authRouter.get("/me", authenticate, async (req: Request, res: Response) => {
   const user = await User.findById(req.user!.sub)
-    .select("name email role avatarUrl monthlyMinutesUsed monthlyMinutesQuota technologies emailVerified");
+    .select("name email role avatarUrl monthlyMinutesUsed monthlyMinutesQuota technologies emailVerified targetRole experienceLevel preferredInterviewer onboardedAt");
   if (!user) { res.status(404).json({ error: "User not found" }); return; }
   res.json({
     id: String(user._id),
@@ -276,5 +281,9 @@ authRouter.get("/me", authenticate, async (req: Request, res: Response) => {
     monthlyMinutesQuota: user.monthlyMinutesQuota,
     technologies: user.technologies,
     emailVerified: user.emailVerified,
+    targetRole: user.targetRole,
+    experienceLevel: user.experienceLevel,
+    preferredInterviewer: user.preferredInterviewer,
+    onboardedAt: user.onboardedAt,
   });
 });

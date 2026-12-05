@@ -3,7 +3,7 @@
  * AI Mentor Studio — midnight studio theme (violet → cyan), shared with mobile.
  */
 
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Outfit:wght@500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -130,3 +130,19 @@
 @media (prefers-reduced-motion: reduce) {
   .animate-aurora, .animate-aurora-slow, .animate-float { animation: none !important; }
 }
+
+/* ─── Atelier (light) theme — scoped so the dark pages are unaffected ───────── */
+.atelier {
+  color-scheme: light;
+  background-color: #F5F1EC;
+  color: #323232;
+  font-family: "Inter", ui-sans-serif, system-ui;
+  scrollbar-color: rgba(50, 50, 50, 0.25) transparent;
+}
+.atelier *::-webkit-scrollbar-thumb { background: rgba(50, 50, 50, 0.22); }
+.atelier *::-webkit-scrollbar-thumb:hover { background: rgba(50, 50, 50, 0.4); }
+.atelier h1, .atelier h2, .atelier h3, .atelier h4 { font-family: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui; letter-spacing: -0.015em; }
+.atelier ::selection { background: rgba(200, 109, 81, 0.22); }
+.atelier :focus-visible { outline: 2px solid #C86D51; outline-offset: 2px; }
+.atelier .tabular { font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .atelier * { animation-duration: 1ms !important; transition-duration: 1ms !important; } }

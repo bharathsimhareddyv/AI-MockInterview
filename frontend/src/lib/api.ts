@@ -61,9 +61,108 @@ export interface DashboardData {
     monthlyMinutesUsed: number;
     monthlyMinutesQuota: number;
     technologies: Array<{ techId: string; name: string; selfLevel: "beginner" | "intermediate" | "advanced"; goal?: string; addedAt: string }>;
+    targetRole?: string;
+    experienceLevel?: ExperienceLevel;
+    preferredInterviewer?: InterviewerPersona;
   };
-  recentInterviews: Array<{ _id: string; mode: "interview" | "mentor_class" | "mixed" | "communication"; difficulty: string; durationMin: number; status: string; createdAt: string }>;
+  recentInterviews: Array<{ _id: string; mode: "interview" | "mentor_class" | "mixed" | "communication"; difficulty: string; durationMin: number; status: string; createdAt: string; startedAt?: string; endedAt?: string; timeSplit?: Array<{ techName: string; minutes: number }>; score: number | null }>;
   techProgress: Array<{ _id: string; techName: string; avgScore: number; sessions: number; weakTopics: string[]; lastPracticedAt: string }>;
+  stats: { completedSessions: number; scoredSessions: number; readinessScore: number | null; readinessDelta: number | null };
+}
+
+export type ExperienceLevel = "student" | "fresher" | "junior" | "mid" | "senior";
+export type InterviewerPersona = "male" | "female" | "panel";
+
+export interface ProfilePatch {
+  name?: string;
+  phone?: string;
+  college?: string;
+  targetRole?: string;
+  experienceLevel?: ExperienceLevel;
+  preferredInterviewer?: InterviewerPersona;
+  completeOnboarding?: true;
+}
+
+export function updateProfile(token: string, patch: ProfilePatch) {
+  return apiFetch<{ user: Record<string, unknown> }>("/api/profile", { method: "PATCH", token, body: patch });
+}
+
+// ─── Admin command center ────────────────────────────────────────────────────
+
+export interface AdminOverview {
+  generatedAt: string;
+  kpis: {
+    students: number; activeToday: number; activeUsers7d: number; liveSessions: number; sessionsToday: number;
+    averageScore30d: number | null; reports30d: number; minutesUsedThisMonth: number; minutesQuotaThisMonth: number; mrr: number | null;
+  };
+  series: Array<{ day: string; sessions: number; activeUsers: number }>;
+  liveSessions: Array<{ _id: string; student: string; mode: string; startedAt: string; minutes: number; durationMin: number }>;
+  health: {
+    api: string; database: string; dbPingMs: number | null; eventLoopLagMs: number; uptimeSec: number;
+    memoryMb: number; heapUsedMb: number; node: string; aiProvider: string; timezone: string;
+  };
+}
+
+export function getAdminOverview(token: string) {
+  return apiFetch<AdminOverview>("/api/admin/overview", { token });
+}
+
+export interface AdminStudentSession { _id: string; mode: string; difficulty: string; durationMin: number; status: string; createdAt: string; score: number | null; minutes?: number }
+export interface AdminStudent {
+  _id: string; name: string; email: string; college?: string; targetRole?: string; experienceLevel?: ExperienceLevel; createdAt?: string;
+  monthlyMinutesUsed: number; monthlyMinutesQuota: number; sessionCount: number; reportCount: number; averageScore: number | null;
+  practiceMinutes?: number; lastSeenAt?: string | null; activeDays30?: number; totalLogins?: number;
+  sessions: AdminStudentSession[];
+}
+
+export function getAdminStudents(token: string) {
+  return apiFetch<{ students: AdminStudent[] }>("/api/admin/students", { token });
+}
+
+export interface StudentAnalytics {
+  student: { _id: string; name: string; email: string; phone?: string; college?: string; avatarUrl?: string; createdAt: string; monthlyMinutesUsed: number; monthlyMinutesQuota: number; technologies?: Array<{ name: string; selfLevel: string }>; targetRole?: string; experienceLevel?: ExperienceLevel; preferredInterviewer?: InterviewerPersona; onboardedAt?: string };
+  range: number;
+  totals: {
+    sessions: number; completedSessions: number; totalMinutes: number; minutesInRange: number; averageScore: number | null; bestScore: number | null; lastScore: number | null;
+    reports: number; activeDays: number; activeDaysInRange: number; totalLogins: number; loginDays: number; lastSeenAt: string | null; lastLoginDay: string | null; currentStreak: number;
+  };
+  daily: Array<{ day: string; minutes: number; sessions: number; logins: number; visits: number }>;
+  scoreHistory: Array<{ interviewId: string; score: number; at: string }>;
+  topics: Array<{ topic: string; average: number; count: number }>;
+  sessions: Array<{ _id: string; mode: string; difficulty: string; status: string; topics: string[]; scheduledMin: number; minutes: number; day: string; startedAt: string | null; createdAt: string; score: number | null; communication: number | null; problemSolving: number | null; recommendation: string | null }>;
+  loginHistory: Array<{ day: string; logins: number; visits: number; firstSeenAt: string; lastSeenAt: string }>;
+}
+
+export function getStudentAnalytics(token: string, studentId: string, days = 30) {
+  return apiFetch<StudentAnalytics>(`/api/admin/students/${studentId}/analytics?days=${days}`, { token });
+}
+
+export interface AvatarFleet {
+  personas: Record<InterviewerPersona, { enabled: boolean }>;
+  defaultPersona: InterviewerPersona;
+  speechRate: number;
+}
+
+export function getAdminAvatarFleet(token: string) {
+  return apiFetch<{ fleet: AvatarFleet }>("/api/admin/avatars", { token });
+}
+
+export function saveAdminAvatarFleet(token: string, fleet: AvatarFleet) {
+  return apiFetch<{ fleet: AvatarFleet }>("/api/admin/avatars", { method: "PUT", token, body: fleet });
+}
+
+export function getAvatarFleet(token: string) {
+  return apiFetch<{ fleet: AvatarFleet }>("/api/avatars", { token });
+}
+
+// ─── Admin recovery (/admin/api/resetpassword) ───────────────────────────────
+
+export function getAdminRecoveryQuestion() {
+  return apiFetch<{ enabled: boolean; question: string }>("/api/recovery/admin-question");
+}
+
+export function resetAdminPassword(input: { email: string; answer: string; newPassword: string; confirmPassword: string }) {
+  return apiFetch<{ message: string }>("/api/recovery/admin-password", { method: "POST", body: input });
 }
 
 export function getDashboard(token: string): Promise<DashboardData> {

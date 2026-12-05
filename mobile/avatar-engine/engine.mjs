@@ -107,15 +107,16 @@ const handlers = {
           body: body === "F" ? "F" : "M",
           avatarMood: mood || "happy",
           lipsyncLang: "en",
-          // Avaturn-friendly defaults: slight head tilt and relaxed eyelids.
-          baseline: { headRotateX: -0.05, eyeBlinkLeft: 0.12, eyeBlinkRight: 0.12, ...(baseline || {}) },
+          // Bharath/Bhargavi (Tripo + generated face shapes): neutral head, eyes fully open.
+          baseline: { headRotateX: 0, eyeBlinkLeft: 0, eyeBlinkRight: 0, ...(baseline || {}) },
         },
         (event) => {
           if (event?.lengthComputable) post({ type: "progress", pct: Math.round((event.loaded / event.total) * 100) });
         },
       );
-      // Centre head-and-shoulders in a portrait frame (measured with a reference avatar).
-      head.setView(view || "upper", { cameraX: -0.12, cameraY: 0.3, cameraDistance: 0, ...(framing || {}) });
+      // Centre head-and-shoulders in a portrait frame (tuned for the cartoon
+      // proportions of bharath.glb / bhargavi.glb: big head, eye level ~1.7 m).
+      head.setView(view || "upper", { cameraX: 0, cameraY: 0.1, cameraDistance: 0.9, ...(framing || {}) });
       post({ type: "loaded" });
     } catch (error) {
       post({ type: "error", message: String(error?.message || error) });

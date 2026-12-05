@@ -12,9 +12,13 @@ import { generateSecureToken, hashToken } from "../lib/jwt";
 import { resetPasswordTemplate, sendMail } from "../lib/mailer";
 import { deleteInterviewCloudinaryAssets } from "../services/cloudinary";
 import { env } from "../lib/env";
+import { adminInsightsRouter, sessionMinutes } from "./adminInsights";
+import { lastDays } from "../lib/activity";
+import { UserActivity } from "../models";
 
 export const adminRouter = Router();
 adminRouter.use(authenticate, requireRole("admin"));
+adminRouter.use(adminInsightsRouter);
 
 adminRouter.get("/technologies", async (_req, res) => {
   res.json({ technologies: await Technology.find().sort({ status: 1, name: 1 }).lean() });
@@ -36,12 +40,12 @@ adminRouter.post("/technologies", async (req, res) => {
 });
 
 adminRouter.get("/students", async (_req, res) => {
-  const users = await User.find({ role: "student" }).select("name email monthlyMinutesUsed monthlyMinutesQuota technologies createdAt").sort({ createdAt: -1 }).lean();
+  const users = await User.find({ role: "student" }).select("name email college targetRole experienceLevel monthlyMinutesUsed monthlyMinutesQuota technologies createdAt").sort({ createdAt: -1 }).lean();
   if (!users.length) { res.json({ students: [] }); return; }
 
   const userIds = users.map((user) => user._id);
   const interviews = await Interview.find({ userId: { $in: userIds } })
-    .select("userId mode difficulty durationMin status createdAt")
+    .select("userId mode difficulty durationMin status startedAt endedAt createdAt")
     .sort({ createdAt: -1 })
     .lean();
   const interviewIds = interviews.map((interview) => interview._id);
@@ -49,6 +53,12 @@ adminRouter.get("/students", async (_req, res) => {
     ? await Report.find({ interviewId: { $in: interviewIds } }).select("interviewId overallScore").lean()
     : [];
   const scoreByInterview = new Map(reports.map((report) => [String(report.interviewId), report.overallScore]));
+  const days30 = lastDays(30);
+  const activity = await UserActivity.aggregate<{ _id: mongoose.Types.ObjectId; lastSeenAt: Date; activeDays30: number; logins: number }>([
+    { $match: { userId: { $in: userIds } } },
+    { $group: { _id: "$userId", lastSeenAt: { $max: "$lastSeenAt" }, logins: { $sum: "$logins" }, activeDays30: { $sum: { $cond: [{ $in: ["$day", days30] }, 1, 0] } } } },
+  ]);
+  const activityByStudent = new Map(activity.map((entry) => [String(entry._id), entry]));
   const sessionsByStudent = new Map<string, Array<{
     _id: string;
     mode: string;
@@ -57,6 +67,7 @@ adminRouter.get("/students", async (_req, res) => {
     status: string;
     createdAt: Date;
     score: number | null;
+    minutes: number;
   }>>();
 
   for (const interview of interviews) {
@@ -70,6 +81,7 @@ adminRouter.get("/students", async (_req, res) => {
       status: interview.status,
       createdAt: interview.createdAt,
       score: scoreByInterview.get(String(interview._id)) ?? null,
+      minutes: Math.round(sessionMinutes(interview)),
     });
     sessionsByStudent.set(userId, sessions);
   }
@@ -84,6 +96,10 @@ adminRouter.get("/students", async (_req, res) => {
         sessionCount: sessions.length,
         reportCount: scores.length,
         averageScore: scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : null,
+        practiceMinutes: sessions.reduce((sum, session) => sum + session.minutes, 0),
+        lastSeenAt: activityByStudent.get(String(user._id))?.lastSeenAt ?? null,
+        activeDays30: activityByStudent.get(String(user._id))?.activeDays30 ?? 0,
+        totalLogins: activityByStudent.get(String(user._id))?.logins ?? 0,
       };
     }),
   });

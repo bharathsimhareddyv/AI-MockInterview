@@ -11,6 +11,7 @@ import { authenticate } from "../middleware/auth";
 import { deleteAccount, getDashboardData } from "../services/interviewService";
 import { deleteUserCloudinaryAssets } from "../services/cloudinary";
 import { sanitize } from "../lib/sanitize";
+import { getAvatarFleet } from "../services/avatarFleet";
 
 export const profileRouter = Router();
 profileRouter.use(authenticate);
@@ -35,7 +36,14 @@ const updateProfileSchema = z.object({
   phone: z.string().max(30).trim().optional(),
   college: z.string().max(120).trim().optional(),
   technologies: z.array(selectionSchema).max(30).optional(),
+  targetRole: z.string().min(2).max(80).trim().optional(),
+  experienceLevel: z.enum(["student", "fresher", "junior", "mid", "senior"]).optional(),
+  preferredInterviewer: z.enum(["male", "female", "panel"]).optional(),
+  /** Set once when the student finishes onboarding. */
+  completeOnboarding: z.literal(true).optional(),
 });
+
+const PROFILE_FIELDS = "name email role phone college avatarUrl emailVerified monthlyMinutesUsed monthlyMinutesQuota technologies targetRole experienceLevel preferredInterviewer onboardedAt";
 
 const customTechnologySchema = z.object({
   name: z.string().min(2).max(80).trim(),
@@ -57,7 +65,7 @@ profileRouter.get("/technologies", async (_req, res) => {
 
 profileRouter.get("/profile", async (req, res) => {
   const user = await User.findById(userId(req)).select(
-    "name email role phone college avatarUrl emailVerified monthlyMinutesUsed monthlyMinutesQuota technologies"
+    PROFILE_FIELDS
   );
   if (!user) {
     res.status(404).json({ error: "User not found" });
@@ -73,7 +81,7 @@ profileRouter.patch("/profile", writeLimiter, async (req, res) => {
     return;
   }
 
-  const update = parsed.data;
+  const { completeOnboarding, ...update } = parsed.data;
   if (update.technologies) {
     const ids = update.technologies.map((technology) => new mongoose.Types.ObjectId(technology.techId));
     const validCount = await Technology.countDocuments({
@@ -86,10 +94,10 @@ profileRouter.patch("/profile", writeLimiter, async (req, res) => {
     }
   }
 
-  const user = await User.findByIdAndUpdate(userId(req), update, {
+  const user = await User.findByIdAndUpdate(userId(req), completeOnboarding ? { ...update, onboardedAt: new Date() } : update, {
     new: true,
     runValidators: true,
-  }).select("name email role phone college avatarUrl emailVerified monthlyMinutesUsed monthlyMinutesQuota technologies");
+  }).select(PROFILE_FIELDS);
   if (!user) {
     res.status(404).json({ error: "User not found" });
     return;
@@ -134,6 +142,11 @@ profileRouter.post("/profile/technologies/custom", writeLimiter, async (req, res
   ).select("technologies");
 
   res.status(201).json({ technology, technologies: user?.technologies ?? [] });
+});
+
+/** Interviewer fleet as configured by the admin (which personas students can pick). */
+profileRouter.get("/avatars", async (_req, res) => {
+  res.json({ fleet: await getAvatarFleet() });
 });
 
 profileRouter.get("/dashboard", async (req, res) => {

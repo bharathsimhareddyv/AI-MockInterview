@@ -31,5 +31,7 @@ export type { IRefreshToken } from "./RefreshToken";
 export { AppConfig, getConfig, setConfig } from "./AppConfig";
 export type { IAppConfig } from "./AppConfig";
 
+export { UserActivity } from "./UserActivity";
+export type { IUserActivity } from "./UserActivity";
 export { MaterialChunk } from "./MaterialChunk";
 export type { IMaterialChunk } from "./MaterialChunk";
