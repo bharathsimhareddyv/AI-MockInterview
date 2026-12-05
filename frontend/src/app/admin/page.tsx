@@ -8,7 +8,8 @@ import { apiFetch, downloadAdminReports, getAdminReports } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 
 interface AdminTechnology { _id: string; name: string; category: string; status: string; }
-interface Student { _id: string; name: string; email: string; monthlyMinutesUsed: number; monthlyMinutesQuota: number; }
+interface StudentSession { _id: string; mode: string; difficulty: string; durationMin: number; status: string; createdAt: string; score: number | null; }
+interface Student { _id: string; name: string; email: string; monthlyMinutesUsed: number; monthlyMinutesQuota: number; sessionCount: number; reportCount: number; averageScore: number | null; sessions: StudentSession[]; }
 interface AdminReport { _id: string; studentName: string; studentEmail: string; mode: string; technology: string; overallScore: number; communicationScore: number | ""; problemSolvingScore: number | ""; createdAt: string; }
 
 function AdminContent() {
@@ -22,9 +23,11 @@ function AdminContent() {
   const [activeProviderLabel, setActiveProviderLabel] = useState("—");
   const handlePrimaryChange = useCallback((label: string) => setActiveProviderLabel(label), []);
   const [busy, setBusy] = useState(false);
+  const [studentAction, setStudentAction] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
-  const loadBase = async () => {
+  const loadBase = useCallback(async () => {
     if (!accessToken) return;
     try {
       const [techs, users, analytics] = await Promise.all([
@@ -34,19 +37,40 @@ function AdminContent() {
       ]);
       setTechnologies(techs.technologies); setStudents(users.students); setAverage(Math.round(analytics.averageScores.average));
     } catch (loadError) { setError(loadError instanceof Error ? loadError.message : "Could not load admin data"); }
-  };
+  }, [accessToken]);
 
-  const loadReports = async () => {
+  const loadReports = useCallback(async () => {
     if (!accessToken) return;
     try { setReports((await getAdminReports(accessToken, { technology: technologyFilter, mode: modeFilter })).reports); }
     catch (loadError) { setError(loadError instanceof Error ? loadError.message : "Could not load reports"); }
-  };
+  }, [accessToken, technologyFilter, modeFilter]);
 
-  useEffect(() => { void loadBase(); }, [accessToken]);
-  useEffect(() => { void loadReports(); }, [accessToken, technologyFilter, modeFilter]);
+  useEffect(() => { void loadBase(); }, [loadBase]);
+  useEffect(() => { void loadReports(); }, [loadReports]);
 
   const approve = async (technology: AdminTechnology, status: "active" | "pending") => { if (!accessToken) return; await apiFetch(`/api/admin/technologies/${technology._id}`, { method: "PATCH", token: accessToken, body: { status } }); await loadBase(); };
   const updateQuota = async (student: Student) => { if (!accessToken) return; const value = window.prompt("Monthly minutes quota", String(student.monthlyMinutesQuota)); if (!value) return; await apiFetch(`/api/admin/students/${student._id}/quota`, { method: "PATCH", token: accessToken, body: { monthlyMinutesQuota: Number(value) } }); await loadBase(); };
+  const sendPasswordReset = async (student: Student) => {
+    if (!accessToken) return;
+    setStudentAction(`${student._id}:password`); setError(""); setNotice("");
+    try {
+      const response = await apiFetch<{ message: string }>(`/api/admin/students/${student._id}/password-reset`, { method: "POST", token: accessToken });
+      setNotice(response.message);
+    } catch (actionError) { setError(actionError instanceof Error ? actionError.message : "Could not send password reset link"); }
+    finally { setStudentAction(""); }
+  };
+  const removeSession = async (student: Student, session: StudentSession) => {
+    if (!accessToken || session.status === "live") return;
+    const mode = session.mode.replace("_", " ");
+    if (!window.confirm(`Permanently remove this ${mode} session and its report/transcript for ${student.name}?`)) return;
+    setStudentAction(`${student._id}:${session._id}`); setError(""); setNotice("");
+    try {
+      await apiFetch(`/api/admin/students/${student._id}/interviews/${session._id}`, { method: "DELETE", token: accessToken });
+      await Promise.all([loadBase(), loadReports()]);
+      setNotice(`${mode} session removed for ${student.name}.`);
+    } catch (actionError) { setError(actionError instanceof Error ? actionError.message : "Could not remove session"); }
+    finally { setStudentAction(""); }
+  };
   const exportReports = async () => {
     if (!accessToken) return;
     setBusy(true); setError("");
@@ -84,6 +108,7 @@ function AdminContent() {
             <div className="rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 text-right"><p className="text-xs text-slate-500">Active provider</p><p className="mt-1 text-sm font-semibold text-cyan-200">{activeProviderLabel}</p></div>
           </header>
           {error ? <p className="mb-6 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p> : null}
+          {notice ? <p role="status" className="mb-6 rounded-xl border border-emerald-400/20 bg-emerald-500/10 p-3 text-sm text-emerald-200">{notice}</p> : null}
 
           <section className="grid gap-4 sm:grid-cols-3">
             <div className="glass-card rounded-2xl border border-white/10 p-5"><p className="text-sm text-slate-400">Technologies</p><p className="mt-2 text-3xl font-bold">{technologies.length}</p><p className="mt-1 text-xs text-slate-500">In catalogue</p></div>
@@ -97,7 +122,7 @@ function AdminContent() {
 
           <div className="mt-6 grid gap-6 xl:grid-cols-2">
             <section id="technologies" className="glass-card rounded-3xl border border-white/10 p-5 md:p-6"><p className="text-xs font-semibold uppercase tracking-wider text-violet-300">Catalogue</p><h2 className="mt-1 text-xl font-semibold">Technology approvals</h2><div className="mt-4 max-h-[430px] space-y-2 overflow-y-auto pr-1">{technologies.map((technology) => <div key={technology._id} className="flex items-center justify-between gap-3 rounded-2xl bg-white/[0.03] p-3"><div><p className="font-medium">{technology.name}</p><p className="text-xs capitalize text-slate-500">{technology.category} · {technology.status}</p></div>{technology.status === "pending" ? <button onClick={() => void approve(technology, "active")} className="btn-primary rounded-lg px-3 py-2 text-xs">Approve</button> : <button onClick={() => void approve(technology, "pending")} className="btn-ghost rounded-lg px-3 py-2 text-xs">Pause</button>}</div>)}</div></section>
-            <section id="students" className="glass-card rounded-3xl border border-white/10 p-5 md:p-6"><p className="text-xs font-semibold uppercase tracking-wider text-violet-300">Learners</p><h2 className="mt-1 text-xl font-semibold">Student usage</h2><div className="mt-4 max-h-[430px] space-y-2 overflow-y-auto pr-1">{students.map((student) => <div key={student._id} className="flex items-center justify-between gap-3 rounded-2xl bg-white/[0.03] p-3"><div className="min-w-0"><p className="truncate font-medium">{student.name}</p><p className="truncate text-xs text-slate-500">{student.email} · {student.monthlyMinutesUsed}/{student.monthlyMinutesQuota} min</p></div><button onClick={() => void updateQuota(student)} className="btn-ghost shrink-0 rounded-lg px-3 py-2 text-xs">Set quota</button></div>)}</div></section>
+            <section id="students" className="glass-card rounded-3xl border border-white/10 p-5 md:p-6"><p className="text-xs font-semibold uppercase tracking-wider text-violet-300">Learners</p><h2 className="mt-1 text-xl font-semibold">Student reports &amp; controls</h2><p className="mt-1 text-sm text-slate-400">Every registered student, including students with no completed reports.</p><div className="mt-4 max-h-[700px] space-y-3 overflow-y-auto pr-1">{students.map((student) => <article key={student._id} className="rounded-2xl bg-white/[0.03] p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><p className="truncate font-medium">{student.name}</p><p className="truncate text-xs text-slate-500">{student.email}</p><p className="mt-1 text-xs text-slate-400">{student.monthlyMinutesUsed}/{student.monthlyMinutesQuota} min · {student.sessionCount} sessions · {student.reportCount} reports · avg {student.averageScore === null ? "—" : Math.round(student.averageScore)}</p></div><div className="flex shrink-0 flex-wrap gap-2"><button onClick={() => void updateQuota(student)} className="btn-ghost rounded-lg px-3 py-2 text-xs">Set quota</button><button onClick={() => void sendPasswordReset(student)} disabled={studentAction === `${student._id}:password`} className="btn-ghost rounded-lg px-3 py-2 text-xs disabled:opacity-40">{studentAction === `${student._id}:password` ? "Sending…" : "Reset password"}</button></div></div>{student.sessions.length ? <div className="mt-3 space-y-2 border-t border-white/10 pt-3">{student.sessions.map((session) => <div key={session._id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-black/10 px-3 py-2"><div><p className="text-sm capitalize">{session.mode.replace("_", " ")} · {session.status}</p><p className="text-xs text-slate-500">{new Date(session.createdAt).toLocaleDateString()} · {session.durationMin} min · {session.difficulty} · {session.score === null ? "No report" : `Score ${session.score}`}</p></div><button onClick={() => void removeSession(student, session)} disabled={session.status === "live" || studentAction === `${student._id}:${session._id}`} title={session.status === "live" ? "End the live session first" : "Remove this session and its report"} className="rounded-lg border border-rose-400/20 px-3 py-2 text-xs text-rose-200 hover:bg-rose-500/10 disabled:cursor-not-allowed disabled:opacity-40">{studentAction === `${student._id}:${session._id}` ? "Removing…" : "Remove"}</button></div>)}</div> : <p className="mt-3 border-t border-white/10 pt-3 text-xs text-slate-500">No sessions or reports yet.</p>}</article>)}{students.length === 0 ? <p className="py-6 text-center text-sm text-slate-500">No students registered.</p> : null}</div></section>
           </div>
         </div>
       </div>

@@ -1,12 +1,17 @@
 import { Router } from "express";
+import mongoose from "mongoose";
 import { z } from "zod";
 import { authenticate, requireRole } from "../middleware/auth";
-import { AppConfig, Asset, Interview, Report, Technology, User } from "../models";
+import { AppConfig, Asset, Interview, Report, Technology, Transcript, User } from "../models";
 import { sanitize } from "../lib/sanitize";
 import { extractMaterialChunks } from "../services/materials";
 import { getProviderStatusList, getRuntimePrimaryProvider, isProviderConfigured, listProviderModels, loadRuntimeAiSettings, setPrimaryProvider, testProvider, updateProviderConfig } from "../services/aiProvider";
 import { PROVIDERS, PROVIDER_IDS } from "../services/aiProviders";
 import { VaultError, audit, changeVaultPassword, getAuditLog, getVaultStatus, requireVault, resetVaultPassword, setupVault, unlockVault } from "../services/keyVault";
+import { generateSecureToken, hashToken } from "../lib/jwt";
+import { resetPasswordTemplate, sendMail } from "../lib/mailer";
+import { deleteInterviewCloudinaryAssets } from "../services/cloudinary";
+import { env } from "../lib/env";
 
 export const adminRouter = Router();
 adminRouter.use(authenticate, requireRole("admin"));
@@ -31,8 +36,94 @@ adminRouter.post("/technologies", async (req, res) => {
 });
 
 adminRouter.get("/students", async (_req, res) => {
-  const students = await User.find({ role: "student" }).select("name email monthlyMinutesUsed monthlyMinutesQuota technologies createdAt").sort({ createdAt: -1 }).lean();
-  res.json({ students });
+  const users = await User.find({ role: "student" }).select("name email monthlyMinutesUsed monthlyMinutesQuota technologies createdAt").sort({ createdAt: -1 }).lean();
+  if (!users.length) { res.json({ students: [] }); return; }
+
+  const userIds = users.map((user) => user._id);
+  const interviews = await Interview.find({ userId: { $in: userIds } })
+    .select("userId mode difficulty durationMin status createdAt")
+    .sort({ createdAt: -1 })
+    .lean();
+  const interviewIds = interviews.map((interview) => interview._id);
+  const reports = interviewIds.length
+    ? await Report.find({ interviewId: { $in: interviewIds } }).select("interviewId overallScore").lean()
+    : [];
+  const scoreByInterview = new Map(reports.map((report) => [String(report.interviewId), report.overallScore]));
+  const sessionsByStudent = new Map<string, Array<{
+    _id: string;
+    mode: string;
+    difficulty: string;
+    durationMin: number;
+    status: string;
+    createdAt: Date;
+    score: number | null;
+  }>>();
+
+  for (const interview of interviews) {
+    const userId = String(interview.userId);
+    const sessions = sessionsByStudent.get(userId) ?? [];
+    sessions.push({
+      _id: String(interview._id),
+      mode: interview.mode,
+      difficulty: interview.difficulty,
+      durationMin: interview.durationMin,
+      status: interview.status,
+      createdAt: interview.createdAt,
+      score: scoreByInterview.get(String(interview._id)) ?? null,
+    });
+    sessionsByStudent.set(userId, sessions);
+  }
+
+  res.json({
+    students: users.map((user) => {
+      const sessions = sessionsByStudent.get(String(user._id)) ?? [];
+      const scores = sessions.flatMap((session) => session.score === null ? [] : [session.score]);
+      return {
+        ...user,
+        sessions,
+        sessionCount: sessions.length,
+        reportCount: scores.length,
+        averageScore: scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : null,
+      };
+    }),
+  });
+});
+
+adminRouter.post("/students/:id/password-reset", async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) { res.status(404).json({ error: "Student not found" }); return; }
+  const student = await User.findOne({ _id: req.params.id, role: "student" }).select("name email").lean();
+  if (!student) { res.status(404).json({ error: "Student not found" }); return; }
+
+  const resetToken = generateSecureToken();
+  await mongoose.connection.collection("users").updateOne(
+    { _id: student._id },
+    { $set: { passwordResetToken: hashToken(resetToken), passwordResetExpires: new Date(Date.now() + 3_600_000) } }
+  );
+  const resetLink = `${env.WEB_ORIGIN}/auth/reset?token=${resetToken}&email=${encodeURIComponent(student.email)}`;
+  await sendMail({ to: student.email, subject: "Reset your AI Interview password", html: resetPasswordTemplate(student.name, resetLink) });
+  res.json({ message: `Password reset link sent to ${student.email}` });
+});
+
+adminRouter.delete("/students/:studentId/interviews/:interviewId", async (req, res) => {
+  const { studentId, interviewId } = req.params;
+  if (!mongoose.isValidObjectId(studentId) || !mongoose.isValidObjectId(interviewId)) {
+    res.status(404).json({ error: "Session not found" });
+    return;
+  }
+  const interview = await Interview.findOne({ _id: interviewId, userId: studentId }).select("_id status").lean();
+  if (!interview) { res.status(404).json({ error: "Session not found" }); return; }
+  if (interview.status === "live") {
+    res.status(409).json({ error: "End the live session before removing it" });
+    return;
+  }
+
+  await deleteInterviewCloudinaryAssets(studentId, interviewId);
+  await Promise.all([
+    Transcript.deleteMany({ interviewId }),
+    Report.deleteMany({ interviewId }),
+    Interview.deleteOne({ _id: interviewId, userId: studentId }),
+  ]);
+  res.json({ message: "Session removed" });
 });
 
 type AdminReportRow = {

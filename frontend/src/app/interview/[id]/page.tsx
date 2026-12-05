@@ -120,10 +120,6 @@ function LiveInterview() {
   const [selectedConcepts, setSelectedConcepts] = useState<string[]>([]);
   const [conceptInput, setConceptInput] = useState("");
   const [chatInput, setChatInput] = useState("");
-  const [providerInfo, setProviderInfo] = useState<{ provider: string; mode: "live_audio" | "chat_tts" }>({
-    provider: "gemini",
-    mode: "live_audio",
-  });
 
   const recorderRef = useRef<MediaRecorder | null>(null);
   const recordingChunksRef = useRef<Blob[]>([]);
@@ -297,13 +293,9 @@ function LiveInterview() {
         });
         if (role === "assistant") setAvatarState("speaking");
       } else if (message.type === "PROVIDER_STATUS") {
-        const provider = typeof message.provider === "string" ? message.provider : "gemini";
         const mode = message.mode === "chat_tts" ? "chat_tts" : "live_audio";
         providerModeRef.current = mode;
-        setProviderInfo({ provider, mode });
-        if (typeof message.message === "string" && message.message) {
-          setNotice(message.message);
-        }
+        if (mode === "chat_tts") setNotice("Using alternate voice mode.");
       } else if (message.type === "SPEAK_TEXT" && typeof message.text === "string") {
         speakFallbackText(message.text);
       } else if (message.type === "AUDIO_RESPONSE") {
@@ -626,9 +618,6 @@ function LiveInterview() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full border border-[#8B5CF6]/30 bg-[#131A2E] px-3 py-1 text-xs font-medium text-[#C7D2FE]">
-              {providerInfo.mode === "live_audio" ? "Gemini Live · EN" : `${({ gemini: "Gemini", nvidia: "NVIDIA", xai: "Grok", groq: "Groq", openrouter: "OpenRouter", cloudflare: "Cloudflare AI", cohere: "Cohere" } as Record<string, string>)[providerInfo.provider] ?? providerInfo.provider} · Chat`}
-            </span>
             <span
               className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-wider ${
                 status === "reconnecting" || status === "connecting"

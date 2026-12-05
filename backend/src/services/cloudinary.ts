@@ -107,6 +107,14 @@ export async function deleteUserCloudinaryAssets(userId: string): Promise<void> 
   await Promise.allSettled(assets.map((asset) => cloudinary.uploader.destroy(asset.publicId, { resource_type: asset.resourceType, type: "authenticated", invalidate: true })));
 }
 
+export async function deleteInterviewCloudinaryAssets(userId: string, interviewId: string): Promise<void> {
+  const assets = await Asset.find({ ownerId: userId, interviewId }).select("_id publicId resourceType").lean();
+  await Promise.all(assets.map((asset) =>
+    cloudinary.uploader.destroy(asset.publicId, { resource_type: asset.resourceType, type: "authenticated", invalidate: true })
+  ));
+  if (assets.length) await Asset.deleteMany({ _id: { $in: assets.map((asset) => asset._id) } });
+}
+
 export function getPrivateAssetUrl(publicId: string, resourceType: AssetResourceType): string {
   if (resourceType === "raw") {
     const extension = path.extname(publicId).replace(/^\./, "") || "pdf";
