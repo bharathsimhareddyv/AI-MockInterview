@@ -17,10 +17,10 @@ function getStrength(pw: string): { score: number; label: string; color: string 
   if (/[0-9]/.test(pw)) score++;
   if (/[^A-Za-z0-9]/.test(pw)) score++;
 
-  if (score <= 1) return { score, label: "Weak", color: "bg-red-500" };
-  if (score <= 2) return { score, label: "Fair", color: "bg-amber-500" };
-  if (score <= 3) return { score, label: "Good", color: "bg-blue-500" };
-  return { score, label: "Strong", color: "bg-green-500" };
+  if (score <= 1) return { score, label: "Weak", color: "bg-[#B3412E]" };
+  if (score <= 2) return { score, label: "Fair", color: "bg-[#A66A12]" };
+  if (score <= 3) return { score, label: "Good", color: "bg-ink" };
+  return { score, label: "Strong", color: "bg-moss" };
 }
 
 export function PasswordStrength({ password }: PasswordStrengthProps) {
@@ -30,14 +30,14 @@ export function PasswordStrength({ password }: PasswordStrengthProps) {
 
   return (
     <div className="mt-1.5 space-y-1">
-      <div className="h-1.5 w-full rounded-full bg-white/10">
+      <div className="h-1.5 w-full rounded-full bg-ink/[0.04]">
         <div
           className={`h-full rounded-full transition-all duration-300 ${color}`}
           style={{ width: `${pct}%` }}
         />
       </div>
-      <p className="text-xs text-slate-400">
-        Password strength: <span className="font-medium text-slate-200">{label}</span>
+      <p className="text-xs text-taupe">
+        Password strength: <span className="font-medium text-ink">{label}</span>
       </p>
     </div>
   );

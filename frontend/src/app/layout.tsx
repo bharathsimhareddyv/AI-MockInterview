@@ -1,6 +1,6 @@
 /**
  * @file frontend/src/app/layout.tsx
- * Root layout – animated aurora backdrop + AuthProvider.
+ * Root layout – Atelier canvas backdrop + AuthProvider.
  */
 
 import type { Metadata, Viewport } from "next";
@@ -18,15 +18,15 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0B1020",
+  themeColor: "#F5F1EC",
 };
 
 // Import ReactNode from "react" (not the global namespace) so it resolves to
 // the frontend's own React 18 types rather than the hoisted React 19 types.
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className="dark">
-      <body className="min-h-screen bg-[#0B1020] text-[#EEF2FF]">
+    <html lang="en">
+      <body className="min-h-screen bg-canvas text-ink">
         <Aurora />
         <AuthProvider>{children}</AuthProvider>
       </body>

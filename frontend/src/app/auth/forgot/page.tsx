@@ -41,26 +41,26 @@ export default function ForgotPage() {
     <main className="flex min-h-screen items-center justify-center px-4">
       <div className="glass-card w-full max-w-sm p-8 animate-fade-in-up">
         <h1 className="text-2xl font-bold mb-1">Forgot password?</h1>
-        <p className="text-sm text-slate-400 mb-6">
+        <p className="text-sm text-taupe mb-6">
           Enter your email and we&apos;ll send a reset link.
         </p>
         {sent ? (
           <div className="text-center">
             <div className="text-4xl mb-3">📧</div>
-            <p className="text-sm text-slate-300">If that email is registered, a reset link has been sent.</p>
+            <p className="text-sm text-ink">If that email is registered, a reset link has been sent.</p>
             <Link href="/auth/login" className="btn-ghost mt-4 inline-block text-sm">Back to Sign in</Link>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
-            {error && <p className="text-sm text-red-400">{error}</p>}
+            {error && <p className="text-sm text-[#9C3524]">{error}</p>}
             <div>
-              <label className="block text-sm font-medium text-slate-300 mb-1.5">Email</label>
+              <label className="block text-sm font-medium text-ink mb-1.5">Email</label>
               <input name="email" type="email" required className="input-field w-full" placeholder="you@example.com" />
             </div>
             <button type="submit" disabled={loading} className="btn-primary w-full">
               {loading ? "Sending…" : "Send reset link"}
             </button>
-            <Link href="/auth/login" className="block text-center text-sm text-slate-400 hover:text-slate-200">← Back to Sign in</Link>
+            <Link href="/auth/login" className="block text-center text-sm text-taupe hover:text-ink">← Back to Sign in</Link>
           </form>
         )}
       </div>

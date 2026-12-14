@@ -59,8 +59,9 @@ function createHead(view) {
     cameraZoomEnable: false,
     cameraPanEnable: false,
     // TalkingHead multiplies this by devicePixelRatio. Render at the screen's
-    // full pixel density (capped at 3) so faces stay sharp, never at dpr².
-    modelPixelRatio: Math.min(dpr, 3) / dpr,
+    // pixel density but never below 2x (supersamples 1x desktop monitors so
+    // faces and the laptop edges stay sharp), capped at 3, never at dpr².
+    modelPixelRatio: Math.min(Math.max(dpr, 2), 3) / dpr,
     modelFPS: 30,
     // Soft, warm studio light that suits the beige stage.
     lightAmbientColor: 0xfff4ea,

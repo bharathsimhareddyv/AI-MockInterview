@@ -49,7 +49,7 @@ function ResetContent() {
       <div className="glass-card max-w-sm w-full p-8 text-center">
         <div className="text-4xl mb-3">🔑</div>
         <h1 className="text-xl font-bold mb-2">Password reset!</h1>
-        <p className="text-sm text-slate-400 mb-4">You can now sign in with your new password.</p>
+        <p className="text-sm text-taupe mb-4">You can now sign in with your new password.</p>
         <Link href="/auth/login" className="btn-primary">Go to Sign in</Link>
       </div>
     </main>
@@ -59,11 +59,11 @@ function ResetContent() {
     <main className="flex min-h-screen items-center justify-center px-4">
       <div className="glass-card w-full max-w-sm p-8 animate-fade-in-up">
         <h1 className="text-2xl font-bold mb-1">Set new password</h1>
-        <p className="text-sm text-slate-400 mb-6">Choose a strong password of at least 8 characters.</p>
+        <p className="text-sm text-taupe mb-6">Choose a strong password of at least 8 characters.</p>
         <form onSubmit={handleSubmit} className="space-y-4">
-          {error && <p className="text-sm text-red-400">{error}</p>}
+          {error && <p className="text-sm text-[#9C3524]">{error}</p>}
           <div>
-            <label className="block text-sm font-medium text-slate-300 mb-1.5">New password</label>
+            <label className="block text-sm font-medium text-ink mb-1.5">New password</label>
             <input
               name="password" type="password" required minLength={8}
               value={password} onChange={(e) => setPassword(e.target.value)}

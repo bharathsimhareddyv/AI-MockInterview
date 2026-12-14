@@ -63,13 +63,13 @@ function SetupContent() {
   }
 
   return (
-    <main className="min-h-screen p-6 text-[#EEF2FF] sm:p-8">
+    <main className="min-h-screen p-6 text-ink sm:p-8">
       <div className="mx-auto max-w-3xl">
-        <Link href="/dashboard" className="text-sm text-[#8B5CF6] hover:text-[#22D3EE]">← Dashboard</Link>
+        <Link href="/dashboard" className="text-sm text-taupe hover:text-ink">← Dashboard</Link>
         <div className="glass-card mt-5 p-8">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#34D399]">AI-powered mentor studio</p>
-          <h1 className="mt-2 text-3xl font-bold text-[#EEF2FF]">Configure Your Session</h1>
-          <p className="mt-2 text-sm text-[#9AA6C8]">
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-moss">AI-powered mentor studio</p>
+          <h1 className="mt-2 text-3xl font-bold text-ink">Configure Your Session</h1>
+          <p className="mt-2 text-sm text-taupe">
             Choose your coaching mode, interviewer (Avik, Arvi, or Panel), and topics.
           </p>
 
@@ -117,8 +117,8 @@ function SetupContent() {
                   onClick={() => setInterviewer(opt.id)}
                   className={`rounded-xl border px-3 py-2.5 text-sm font-medium transition ${
                     interviewer === opt.id
-                      ? "border-[#8B5CF6] bg-[#8B5CF6] text-[#0B1020]"
-                      : "border-[#8B5CF6]/30 bg-[#0E1428] text-[#C7D2FE] hover:border-[#22D3EE]"
+                      ? "border-ink bg-ink text-canvas"
+                      : "border-line bg-canvas text-ink hover:border-clay/30"
                   }`}
                 >
                   {opt.label}
@@ -137,13 +137,13 @@ function SetupContent() {
                   key={technology.techId}
                   className={`cursor-pointer rounded-xl border p-3 text-sm transition ${
                     selected.includes(technology.name)
-                      ? "border-[#34D399] bg-[#34D399]/15 text-[#ECFDF5]"
-                      : "border-[#8B5CF6]/25 bg-[#0E1428] text-[#C7D2FE]"
+                      ? "border-moss bg-moss-soft text-moss"
+                      : "border-line bg-canvas text-ink"
                   }`}
                 >
                   <input
                     type="checkbox"
-                    className="mr-2 accent-[#34D399]"
+                    className="mr-2 accent-[#323232]"
                     checked={selected.includes(technology.name)}
                     onChange={(event) =>
                       setSelected((current) =>
@@ -154,19 +154,19 @@ function SetupContent() {
                     }
                   />
                   {technology.name}
-                  <span className="ml-2 text-xs text-[#6B7699]">{technology.selfLevel}</span>
+                  <span className="ml-2 text-xs text-taupe">{technology.selfLevel}</span>
                 </label>
               ))}
             </div>
             {technologies.length === 0 && mode !== "communication" && (
-              <p className="mt-2 text-sm text-amber-300">Add technologies to your profile before starting.</p>
+              <p className="mt-2 text-sm text-[#A66A12]">Add technologies to your profile before starting.</p>
             )}
           </div>
 
           <div className="mt-6">
             <label className="label">Duration: {duration} minutes</label>
             <input
-              className="mt-3 w-full accent-[#34D399]"
+              className="mt-3 w-full accent-[#323232]"
               type="range"
               min="10"
               max="120"
@@ -174,8 +174,8 @@ function SetupContent() {
               value={duration}
               onChange={(event) => setDuration(Number(event.target.value))}
             />
-            <div className="mt-3 rounded-xl border border-[#8B5CF6]/25 bg-[#0E1428] p-4 text-sm">
-              <p className="mb-2 text-[#22D3EE]">Time split</p>
+            <div className="mt-3 rounded-xl border border-line bg-canvas p-4 text-sm">
+              <p className="mb-2 text-[#9C4B33]">Time split</p>
               {split.map((item) => (
                 <div key={item.techName} className="flex justify-between">
                   <span>{item.techName}</span>
@@ -185,7 +185,7 @@ function SetupContent() {
             </div>
           </div>
 
-          <label className="mt-6 flex gap-3 text-sm text-slate-300">
+          <label className="mt-6 flex gap-3 text-sm text-ink">
             <input
               type="checkbox"
               checked={recordingConsent}
@@ -194,8 +194,8 @@ function SetupContent() {
             Allow this session to be recorded for playback and evaluation.
           </label>
 
-          {error && <p className="mt-5 text-sm text-red-300">{error}</p>}
-          {status && <p className="mt-5 text-sm text-emerald-300">{status}</p>}
+          {error && <p className="mt-5 text-sm text-[#9C3524]">{error}</p>}
+          {status && <p className="mt-5 text-sm text-moss">{status}</p>}
 
           <button
             className="btn-primary mt-8 w-full"

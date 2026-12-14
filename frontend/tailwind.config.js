@@ -1,8 +1,8 @@
 /** @type {import('tailwindcss').Config} */
-// AI Mentor Studio — "midnight studio" theme: deep indigo surfaces with a
-// violet → cyan brand gradient (matches the mobile app). Avik is slate,
-// Arvi is clay. Legacy token names (terracotta/sand/sage) are remapped so
-// older markup picks up the new palette.
+// AI Mentor Studio — one "Atelier" theme for web + mobile: beige canvas,
+// white cards, charcoal ink, clay accent, moss for positive states.
+// Legacy token names (terracotta/sand/sage, navy, brand-gradient) are
+// remapped to Atelier values so older markup can't bring back the dark theme.
 module.exports = {
   content: [
     "./src/pages/**/*.{js,ts,jsx,tsx,mdx}",
@@ -21,14 +21,14 @@ module.exports = {
         moss: { DEFAULT: "#2E6F40", soft: "#E1ECE3" },
         line: "rgba(50,50,50,0.10)",
         navy: {
-          950: "#0B1020",
-          900: "#0E1428",
-          800: "#131A2E",
-          700: "#1B2440",
+          950: "#F5F1EC",
+          900: "#FFFFFF",
+          800: "#FAF7F3",
+          700: "#EEE7E0",
         },
-        terracotta: "#8B5CF6",
-        sand: "#22D3EE",
-        sage: "#34D399",
+        terracotta: "#C86D51",
+        sand: "#DDD0C8",
+        sage: "#2E6F40",
         avik: "#3E5C6B",
         arvi: "#C86D51",
         violet: {
@@ -57,11 +57,9 @@ module.exports = {
         },
       },
       backgroundImage: {
-        "hero-gradient":
-          "radial-gradient(ellipse at 15% 0%, rgba(139,92,246,0.22) 0%, rgba(11,16,32,0) 55%), radial-gradient(ellipse at 90% 10%, rgba(34,211,238,0.14) 0%, rgba(11,16,32,0) 55%)",
-        "card-glass":
-          "linear-gradient(135deg, rgba(139,92,246,0.08) 0%, rgba(34,211,238,0.03) 100%)",
-        "brand-gradient": "linear-gradient(120deg, #8B5CF6 0%, #6366F1 50%, #22D3EE 100%)",
+        "hero-gradient": "radial-gradient(ellipse at 50% 0%, rgba(221,208,200,0.7) 0%, rgba(245,241,236,0) 60%)",
+        "card-glass": "linear-gradient(180deg, #FFFFFF 0%, #FFFFFF 100%)",
+        "brand-gradient": "linear-gradient(120deg, #323232 0%, #323232 100%)",
       },
       fontFamily: {
         sans: ["Inter", "ui-sans-serif", "system-ui"],
@@ -71,8 +69,8 @@ module.exports = {
       },
       keyframes: {
         "pulse-glow": {
-          "0%, 100%": { boxShadow: "0 0 12px rgba(139,92,246,0.35)" },
-          "50%": { boxShadow: "0 0 28px rgba(34,211,238,0.55)" },
+          "0%, 100%": { boxShadow: "0 0 0 0 rgba(200,109,81,0.0)" },
+          "50%": { boxShadow: "0 0 0 6px rgba(200,109,81,0.18)" },
         },
         "fade-in-up": {
           "0%": { opacity: "0", transform: "translateY(16px)" },

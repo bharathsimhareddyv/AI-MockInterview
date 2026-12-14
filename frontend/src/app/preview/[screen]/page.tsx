@@ -40,7 +40,7 @@ function Screen() {
         overview={mockOverview} latencyMs={84} students={mockStudents} reports={mockReports} technologies={mockTechnologies}
         reportFilters={filters} onReportFilters={setFilters} onExportReports={() => window.alert("Preview: export downloads an Excel file.")}
         onTechnologyStatus={() => undefined} fleet={mockFleet} onSaveFleet={async () => { await new Promise((r) => setTimeout(r, 500)); }}
-        providerPanel={<div className="p-6 text-sm text-slate-300">The AI provider vault (keys, models, primary provider) renders here in the live app.</div>}
+        providerPanel={<div className="p-6 text-sm text-taupe">The AI provider vault (keys, models, primary provider) renders here in the live app.</div>}
         activeProviderLabel="Google Gemini" />
     );
   }

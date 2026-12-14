@@ -46,11 +46,11 @@ function formatCountdown(ms: number) {
 
 function Badge({ tone, children }: { tone: "cyan" | "emerald" | "amber" | "slate" | "rose"; children: React.ReactNode }) {
   const tones = {
-    cyan: "bg-cyan-400/10 text-cyan-200 border-cyan-400/30",
-    emerald: "bg-emerald-400/10 text-emerald-300 border-emerald-400/30",
-    amber: "bg-amber-400/10 text-amber-200 border-amber-400/30",
-    slate: "bg-white/5 text-slate-400 border-white/10",
-    rose: "bg-rose-500/10 text-rose-200 border-rose-400/30",
+    cyan: "bg-clay-soft text-[#9C4B33] border-clay/30",
+    emerald: "bg-moss-soft text-moss border-moss/30",
+    amber: "bg-[#FBF3E4] text-[#A66A12] border-[#A66A12]/25",
+    slate: "bg-ink/[0.04] text-taupe border-line",
+    rose: "bg-[#FBEFEA] text-[#9C3524] border-[#B3412E]/25",
   };
   return <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${tones[tone]}`}>{children}</span>;
 }
@@ -58,11 +58,11 @@ function Badge({ tone, children }: { tone: "cyan" | "emerald" | "amber" | "slate
 function PasswordInput({ label, value, onChange, autoComplete, placeholder }: { label: string; value: string; onChange: (value: string) => void; autoComplete: string; placeholder?: string }) {
   const [show, setShow] = useState(false);
   return (
-    <label className="block text-sm text-slate-300">
+    <label className="block text-sm text-ink">
       {label}
       <div className="relative mt-2">
         <input type={show ? "text" : "password"} value={value} onChange={(event) => onChange(event.target.value)} autoComplete={autoComplete} placeholder={placeholder} className="input-field w-full pr-16" />
-        <button type="button" onClick={() => setShow((current) => !current)} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg px-2 py-1 text-xs text-slate-400 hover:text-white">{show ? "Hide" : "Show"}</button>
+        <button type="button" onClick={() => setShow((current) => !current)} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg px-2 py-1 text-xs text-taupe hover:text-ink">{show ? "Hide" : "Show"}</button>
       </div>
     </label>
   );
@@ -255,8 +255,8 @@ export function AiProviderPanel({ accessToken, onPrimaryChange }: { accessToken:
 
   if (!overview) {
     return (
-      <section id="provider" className="glass-card mt-6 rounded-3xl border border-white/10 p-6">
-        <p className="text-sm text-slate-400">{error || "Loading AI providers…"}</p>
+      <section id="provider" className="glass-card mt-6 rounded-3xl border border-line p-6">
+        <p className="text-sm text-taupe">{error || "Loading AI providers…"}</p>
       </section>
     );
   }
@@ -265,12 +265,12 @@ export function AiProviderPanel({ accessToken, onPrimaryChange }: { accessToken:
   const vaultLockedUntil = overview.vault.lockedUntil ? new Date(overview.vault.lockedUntil) : null;
 
   return (
-    <section id="provider" className="glass-card mt-6 rounded-3xl border border-white/10 p-5 md:p-6">
+    <section id="provider" className="glass-card mt-6 rounded-3xl border border-line p-5 md:p-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-violet-300">Runtime settings</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-clay">Runtime settings</p>
           <h2 className="mt-1 text-xl font-semibold">AI providers</h2>
-          <p className="mt-1 max-w-2xl text-sm text-slate-400">
+          <p className="mt-1 max-w-2xl text-sm text-taupe">
             Add keys for any provider, pick models, and choose which one powers interviews. If the active provider fails,
             the next configured provider answers automatically. Keys are encrypted and never shown in full.
           </p>
@@ -282,12 +282,12 @@ export function AiProviderPanel({ accessToken, onPrimaryChange }: { accessToken:
       </div>
 
       {/* ── Key vault ── */}
-      <div className={`mt-5 rounded-2xl border p-4 ${unlocked ? "border-emerald-400/25 bg-emerald-400/[0.04]" : "border-amber-400/25 bg-amber-400/[0.04]"}`}>
+      <div className={`mt-5 rounded-2xl border p-4 ${unlocked ? "border-moss/30 bg-moss-soft" : "border-[#A66A12]/25 bg-[#FBF3E4]"}`}>
         {unlocked ? (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="font-semibold text-emerald-300">🔓 Key settings unlocked</p>
-              <p className="text-xs text-slate-400">Locks automatically in {formatCountdown(msLeft)}. You can add keys, test, change models and switch providers.</p>
+              <p className="font-semibold text-moss">🔓 Key settings unlocked</p>
+              <p className="text-xs text-taupe">Locks automatically in {formatCountdown(msLeft)}. You can add keys, test, change models and switch providers.</p>
             </div>
             <div className="flex flex-wrap gap-2">
               <button onClick={() => { setVaultMode(vaultMode === "change" ? "unlock" : "change"); resetForms(); }} className="btn-ghost rounded-xl px-3 py-2 text-xs">{vaultMode === "change" ? "Cancel" : "Change key password"}</button>
@@ -296,14 +296,14 @@ export function AiProviderPanel({ accessToken, onPrimaryChange }: { accessToken:
           </div>
         ) : (
           <div>
-            <p className="font-semibold text-amber-200">🔒 {overview.vault.configured ? "Key settings are locked" : "Create an API key password"}</p>
-            <p className="text-xs text-slate-400">
+            <p className="font-semibold text-[#A66A12]">🔒 {overview.vault.configured ? "Key settings are locked" : "Create an API key password"}</p>
+            <p className="text-xs text-taupe">
               {overview.vault.configured
                 ? "Enter your key password to add or change API keys, models or the active provider. This is separate from your login password."
                 : "Set a second password that protects API keys. You'll need it every time you add or change a key. Use 8+ characters with letters and numbers."}
             </p>
             {vaultLockedUntil && vaultLockedUntil.getTime() > now ? (
-              <p className="mt-2 text-xs text-rose-300">Too many wrong attempts — try again in {formatCountdown(vaultLockedUntil.getTime() - now)}, or reset with your login password.</p>
+              <p className="mt-2 text-xs text-[#9C3524]">Too many wrong attempts — try again in {formatCountdown(vaultLockedUntil.getTime() - now)}, or reset with your login password.</p>
             ) : null}
           </div>
         )}
@@ -317,13 +317,13 @@ export function AiProviderPanel({ accessToken, onPrimaryChange }: { accessToken:
               <>
                 <PasswordInput label="New key password" value={pw} onChange={setPw} autoComplete="new-password" />
                 <PasswordInput label="Confirm key password" value={pw2} onChange={setPw2} autoComplete="new-password" />
-                <p className="self-center text-xs text-slate-500">{pw ? passwordProblem(pw, pw2) || "✓ Looks good" : ""}</p>
+                <p className="self-center text-xs text-taupe">{pw ? passwordProblem(pw, pw2) || "✓ Looks good" : ""}</p>
               </>
             ) : vaultMode === "unlock" ? (
               <>
                 <PasswordInput label="Key password" value={pw} onChange={setPw} autoComplete="current-password" />
                 <div className="self-center md:col-span-2">
-                  <button type="button" onClick={() => { setVaultMode("reset"); resetForms(); }} className="text-xs text-cyan-300 hover:underline">Forgot key password? Reset with your login password</button>
+                  <button type="button" onClick={() => { setVaultMode("reset"); resetForms(); }} className="text-xs text-[#9C4B33] hover:underline">Forgot key password? Reset with your login password</button>
                 </div>
               </>
             ) : (
@@ -343,8 +343,8 @@ export function AiProviderPanel({ accessToken, onPrimaryChange }: { accessToken:
         ) : null}
       </div>
 
-      {error ? <p className="mt-4 rounded-xl border border-rose-400/20 bg-rose-500/10 p-3 text-sm text-rose-200">{error}</p> : null}
-      {message ? <p className="mt-4 rounded-xl border border-emerald-400/20 bg-emerald-500/10 p-3 text-sm text-emerald-200">{message}</p> : null}
+      {error ? <p className="mt-4 rounded-xl border border-[#B3412E]/25 bg-[#FBEFEA] p-3 text-sm text-[#9C3524]">{error}</p> : null}
+      {message ? <p className="mt-4 rounded-xl border border-moss/30 bg-moss-soft p-3 text-sm text-moss">{message}</p> : null}
 
       {/* ── Provider grid ── */}
       <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -352,22 +352,22 @@ export function AiProviderPanel({ accessToken, onPrimaryChange }: { accessToken:
           const active = overview.primary === item.id;
           const open = selected === item.id;
           return (
-            <div key={item.id} className={`flex flex-col gap-3 rounded-2xl border p-4 transition ${open ? "border-violet-400/60 bg-violet-400/[0.07]" : active ? "border-cyan-400/50 bg-cyan-400/[0.06]" : "border-white/10 bg-white/[0.02] hover:border-white/25"}`}>
+            <div key={item.id} className={`flex flex-col gap-3 rounded-2xl border p-4 transition ${open ? "border-line bg-ink/[0.06]" : active ? "border-clay/30 bg-clay-soft" : "border-line bg-ink/[0.04] hover:border-line"}`}>
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-3">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500/30 to-cyan-400/20 text-lg">{providerIcons[item.id]}</span>
+                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-clay to-clay text-lg">{providerIcons[item.id]}</span>
                   <div>
                     <p className="font-semibold leading-tight">{item.label}</p>
-                    <p className="text-[11px] text-slate-500">{item.company}</p>
+                    <p className="text-[11px] text-taupe">{item.company}</p>
                   </div>
                 </div>
                 {active ? <Badge tone="cyan">● Active</Badge> : item.configured ? <Badge tone="emerald">Ready</Badge> : <Badge tone="slate">Not set</Badge>}
               </div>
-              <p className="text-xs leading-relaxed text-slate-400">{item.description}</p>
-              <div className="space-y-1 text-xs text-slate-400">
-                <p>Key: <span className="text-slate-200">{item.keyHint || "—"}</span>{item.keySource === "environment" ? <span className="text-slate-500"> (from server .env)</span> : null}</p>
-                <p className="truncate">Model: <span className="text-slate-200">{item.model}</span></p>
-                {item.supportsLiveVoice ? <p className="truncate">Live voice: <span className="text-slate-200">{item.liveModel}</span></p> : null}
+              <p className="text-xs leading-relaxed text-taupe">{item.description}</p>
+              <div className="space-y-1 text-xs text-taupe">
+                <p>Key: <span className="text-ink">{item.keyHint || "—"}</span>{item.keySource === "environment" ? <span className="text-taupe"> (from server .env)</span> : null}</p>
+                <p className="truncate">Model: <span className="text-ink">{item.model}</span></p>
+                {item.supportsLiveVoice ? <p className="truncate">Live voice: <span className="text-ink">{item.liveModel}</span></p> : null}
               </div>
               <div className="mt-auto flex gap-2">
                 <button
@@ -397,13 +397,13 @@ export function AiProviderPanel({ accessToken, onPrimaryChange }: { accessToken:
 
       {/* ── Editor ── */}
       {provider && unlocked ? (
-        <div className="mt-5 rounded-2xl border border-violet-400/30 bg-black/20 p-4 md:p-5">
+        <div className="mt-5 rounded-2xl border border-line bg-black/20 p-4 md:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-lg font-semibold">{providerIcons[provider.id]} {provider.label} settings</h3>
-            <a href={provider.keyHelpUrl} target="_blank" rel="noreferrer" className="text-xs text-cyan-300 hover:underline">Get an API key ↗</a>
+            <a href={provider.keyHelpUrl} target="_blank" rel="noreferrer" className="text-xs text-[#9C4B33] hover:underline">Get an API key ↗</a>
           </div>
           {!provider.supportsLiveVoice ? (
-            <p className="mt-1 text-xs text-slate-500">Runs interviews in chat mode — replies are read aloud by the student&apos;s device. Native live voice is available with Gemini only.</p>
+            <p className="mt-1 text-xs text-taupe">Runs interviews in chat mode — replies are read aloud by the student&apos;s device. Native live voice is available with Gemini only.</p>
           ) : null}
 
           <div className="mt-4 grid gap-4 md:grid-cols-2">
@@ -415,13 +415,13 @@ export function AiProviderPanel({ accessToken, onPrimaryChange }: { accessToken:
               placeholder={provider.configured ? `Saved ${provider.keyHint} — leave blank to keep` : "Paste API key"}
             />
             {provider.needsAccountId ? (
-              <label className="block text-sm text-slate-300">
+              <label className="block text-sm text-ink">
                 Cloudflare account ID
                 <input value={form.accountId ?? ""} onChange={(event) => setForm((current) => ({ ...current, accountId: event.target.value }))} placeholder="32-character account ID" className="input-field mt-2 w-full" />
               </label>
             ) : <div />}
 
-            <label className="block text-sm text-slate-300">
+            <label className="block text-sm text-ink">
               Text model
               <div className="mt-2 flex gap-2">
                 <input list={`models-${provider.id}`} value={form.model ?? ""} onChange={(event) => setForm((current) => ({ ...current, model: event.target.value }))} className="input-field w-full" />
@@ -430,21 +430,21 @@ export function AiProviderPanel({ accessToken, onPrimaryChange }: { accessToken:
               <datalist id={`models-${provider.id}`}>
                 {[...new Set([...provider.suggestedModels, ...models])].map((model) => <option key={model} value={model} />)}
               </datalist>
-              <span className="mt-1 block text-[11px] text-slate-500">Type or pick a model. &quot;Load models&quot; fetches the provider&apos;s current list{models.length ? ` (${models.length} loaded)` : ""}.</span>
+              <span className="mt-1 block text-[11px] text-taupe">Type or pick a model. &quot;Load models&quot; fetches the provider&apos;s current list{models.length ? ` (${models.length} loaded)` : ""}.</span>
             </label>
 
             {provider.supportsLiveVoice ? (
-              <label className="block text-sm text-slate-300">
+              <label className="block text-sm text-ink">
                 Live voice model
                 <input list={`live-${provider.id}`} value={form.liveModel ?? ""} onChange={(event) => setForm((current) => ({ ...current, liveModel: event.target.value }))} className="input-field mt-2 w-full" />
                 <datalist id={`live-${provider.id}`}>
                   {[...new Set([...provider.suggestedLiveModels, ...liveModels])].map((model) => <option key={model} value={model} />)}
                 </datalist>
-                <span className="mt-1 block text-[11px] text-slate-500">Used for real-time voice interviews.</span>
+                <span className="mt-1 block text-[11px] text-taupe">Used for real-time voice interviews.</span>
               </label>
             ) : provider.id !== "cloudflare" ? (
-              <div className="text-sm text-slate-300">
-                <button type="button" onClick={() => setShowAdvanced((current) => !current)} className="text-xs text-cyan-300 hover:underline">{showAdvanced ? "Hide" : "Show"} advanced (custom base URL)</button>
+              <div className="text-sm text-ink">
+                <button type="button" onClick={() => setShowAdvanced((current) => !current)} className="text-xs text-[#9C4B33] hover:underline">{showAdvanced ? "Hide" : "Show"} advanced (custom base URL)</button>
                 {showAdvanced ? (
                   <input value={form.baseUrl ?? ""} onChange={(event) => setForm((current) => ({ ...current, baseUrl: event.target.value }))} placeholder="https://…/v1" className="input-field mt-2 w-full" />
                 ) : null}
@@ -452,19 +452,19 @@ export function AiProviderPanel({ accessToken, onPrimaryChange }: { accessToken:
             ) : null}
           </div>
 
-          <div className="mt-5 rounded-xl border border-white/10 bg-white/[0.02] p-4">
+          <div className="mt-5 rounded-xl border border-line bg-ink/[0.04] p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-semibold text-slate-200">Your models</p>
-              <p className="text-[11px] text-slate-500">Click a model to use it, then Verify &amp; save. Presets are tested picks.</p>
+              <p className="text-sm font-semibold text-ink">Your models</p>
+              <p className="text-[11px] text-taupe">Click a model to use it, then Verify &amp; save. Presets are tested picks.</p>
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
               {[...new Set([...provider.suggestedModels, ...provider.savedModels])].map((model) => {
                 const saved = provider.savedModels.includes(model);
                 const selectedModel = (form.model ?? provider.model) === model;
                 return (
-                  <span key={model} className={`inline-flex items-center gap-1 rounded-full border text-xs ${selectedModel ? "border-cyan-400/60 bg-cyan-400/10 text-cyan-100" : "border-white/10 bg-white/[0.03] text-slate-300"}`}>
+                  <span key={model} className={`inline-flex items-center gap-1 rounded-full border text-xs ${selectedModel ? "border-clay/30 bg-clay-soft text-[#9C4B33]" : "border-line bg-ink/[0.04] text-ink"}`}>
                     <button type="button" onClick={() => setForm((current) => ({ ...current, model }))} className="py-1.5 pl-3 pr-1">{selectedModel ? "● " : ""}{model}{saved ? "" : " · preset"}</button>
-                    {saved ? <button type="button" title={`Remove ${model}`} onClick={() => void updateSavedModels(provider.savedModels.filter((item) => item !== model), `Removed ${model}.`)} className="px-2 py-1.5 text-slate-500 hover:text-rose-300">×</button> : <span className="pr-2" />}
+                    {saved ? <button type="button" title={`Remove ${model}`} onClick={() => void updateSavedModels(provider.savedModels.filter((item) => item !== model), `Removed ${model}.`)} className="px-2 py-1.5 text-taupe hover:text-[#9C3524]">×</button> : <span className="pr-2" />}
                   </span>
                 );
               })}
@@ -476,11 +476,11 @@ export function AiProviderPanel({ accessToken, onPrimaryChange }: { accessToken:
           </div>
 
           {testResult ? (
-            <div className={`mt-4 rounded-xl border p-3 text-sm ${testResult.ok ? "border-emerald-400/30 bg-emerald-500/10 text-emerald-100" : "border-rose-400/30 bg-rose-500/10 text-rose-100"}`}>
+            <div className={`mt-4 rounded-xl border p-3 text-sm ${testResult.ok ? "border-moss/30 bg-moss-soft text-moss" : "border-[#B3412E]/25 bg-[#FBEFEA] text-[#9C3524]"}`}>
               {testResult.ok
                 ? <p>✓ Connected to <b>{testResult.model}</b> in {testResult.latencyMs} ms{testResult.sample ? ` — “${testResult.sample}”` : ""}</p>
                 : <p>✗ {testResult.error}</p>}
-              {testResult.warning ? <p className="mt-1 text-amber-200">⚠ {testResult.warning}</p> : null}
+              {testResult.warning ? <p className="mt-1 text-[#A66A12]">⚠ {testResult.warning}</p> : null}
               {testResult.live ? (
                 <p className="mt-1">{testResult.live.ok ? "✓" : "✗"} Live voice model <b>{testResult.live.model}</b> {testResult.live.ok ? "connected" : `failed: ${testResult.live.error}`}</p>
               ) : null}
@@ -490,9 +490,9 @@ export function AiProviderPanel({ accessToken, onPrimaryChange }: { accessToken:
           <div className="mt-4 flex flex-wrap gap-2">
             <button onClick={() => void testNow()} disabled={!!busy} className="btn-ghost rounded-xl px-4 py-2.5 text-sm disabled:opacity-40">{busy === "test" ? "Testing…" : "Test connection"}</button>
             <button onClick={() => void save(false)} disabled={!!busy} className="btn-primary rounded-xl px-4 py-2.5 text-sm disabled:opacity-40">{busy === "save" ? "Verifying & saving…" : "Verify & save"}</button>
-            {canForceSave ? <button onClick={() => void save(true)} disabled={!!busy} className="rounded-xl border border-amber-400/40 px-4 py-2.5 text-sm text-amber-200 hover:bg-amber-400/10">Save anyway</button> : null}
+            {canForceSave ? <button onClick={() => void save(true)} disabled={!!busy} className="rounded-xl border border-[#A66A12]/25 px-4 py-2.5 text-sm text-[#A66A12] hover:bg-[#FBF3E4]">Save anyway</button> : null}
             {provider.configured && provider.keySource === "dashboard" ? (
-              <button onClick={() => void removeKey()} disabled={!!busy} className="ml-auto rounded-xl border border-rose-400/30 px-4 py-2.5 text-sm text-rose-200 hover:bg-rose-500/10 disabled:opacity-40">Remove key</button>
+              <button onClick={() => void removeKey()} disabled={!!busy} className="ml-auto rounded-xl border border-[#B3412E]/25 px-4 py-2.5 text-sm text-[#9C3524] hover:bg-[#FBEFEA] disabled:opacity-40">Remove key</button>
             ) : null}
           </div>
         </div>
@@ -500,11 +500,11 @@ export function AiProviderPanel({ accessToken, onPrimaryChange }: { accessToken:
 
       {/* ── Audit log ── */}
       {overview.audit.length ? (
-        <details className="mt-5 rounded-2xl border border-white/10 bg-white/[0.02] p-4">
-          <summary className="cursor-pointer text-sm font-semibold text-slate-300">Recent key activity ({overview.audit.length})</summary>
-          <ul className="mt-3 space-y-1.5 text-xs text-slate-400">
+        <details className="mt-5 rounded-2xl border border-line bg-ink/[0.04] p-4">
+          <summary className="cursor-pointer text-sm font-semibold text-ink">Recent key activity ({overview.audit.length})</summary>
+          <ul className="mt-3 space-y-1.5 text-xs text-taupe">
             {overview.audit.map((entry, index) => (
-              <li key={`${entry.at}-${index}`} className="flex flex-wrap gap-x-3"><span className="text-slate-500">{new Date(entry.at).toLocaleString()}</span><span className="text-slate-300">{entry.action}</span><span className="text-slate-500">· {entry.by}</span></li>
+              <li key={`${entry.at}-${index}`} className="flex flex-wrap gap-x-3"><span className="text-taupe">{new Date(entry.at).toLocaleString()}</span><span className="text-ink">{entry.action}</span><span className="text-taupe">· {entry.by}</span></li>
             ))}
           </ul>
         </details>

@@ -79,7 +79,7 @@ export function AdminView(props: AdminViewProps) {
         {section === "providers" ? (
           <section className="overflow-hidden rounded-3xl bg-ink p-1.5 sm:p-2" aria-label="AI providers">
             <div className="flex items-center justify-between px-3 pb-1 pt-2 text-canvas sm:px-4"><p className="font-jakarta text-sm font-semibold">Secure provider vault</p><span className="font-mono text-[10px] uppercase tracking-wider text-canvas/60">Encrypted at rest</span></div>
-            <div className="rounded-[20px] bg-[#0B1020] text-slate-100 [&>*:first-child]:mt-0">{props.providerPanel}</div>
+            <div className="rounded-[20px] bg-canvas text-ink [&>*:first-child]:mt-0">{props.providerPanel}</div>
           </section>
         ) : null}
         {section === "catalogue" ? <CatalogueSection technologies={props.technologies} onStatus={props.onTechnologyStatus} /> : null}

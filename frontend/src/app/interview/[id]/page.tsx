@@ -589,18 +589,18 @@ function LiveInterview() {
 
   return (
     <div
-      className="flex min-h-screen flex-col bg-[#0B1020] text-[#EEF2FF]"
+      className="flex min-h-screen flex-col bg-canvas text-ink"
       onPointerDown={() => {
         if (audioBlocked) void unlockAudio();
       }}
     >
       {/* Executive Studio Top App Bar */}
-      <header className="sticky top-0 z-20 border-b border-[#8B5CF6]/20 bg-[#0E1428]/90 backdrop-blur-md">
+      <header className="sticky top-0 z-20 border-b border-line bg-canvas/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3 md:px-6">
           <div className="flex items-center gap-3">
             <Link
               href="/dashboard"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#8B5CF6]/30 bg-[#131A2E] text-[#8B5CF6] transition hover:border-[#22D3EE] hover:text-[#EEF2FF]"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-line bg-canvas text-clay transition hover:border-clay/30 hover:text-ink"
               title="Back to Dashboard"
             >
               ←
@@ -608,12 +608,12 @@ function LiveInterview() {
             <Logo size={34} className="hidden sm:block" />
             <div>
               <div className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-[#34D399]" />
-                <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#22D3EE]">
+                <span className="h-2 w-2 rounded-full bg-moss" />
+                <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#9C4B33]">
                   AI Mentor Studio
                 </span>
               </div>
-              <h1 className="text-base font-bold tracking-tight text-[#EEF2FF] sm:text-lg">{modeLabel}</h1>
+              <h1 className="text-base font-bold tracking-tight text-ink sm:text-lg">{modeLabel}</h1>
             </div>
           </div>
 
@@ -621,21 +621,21 @@ function LiveInterview() {
             <span
               className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-wider ${
                 status === "reconnecting" || status === "connecting"
-                  ? "border border-[#22D3EE]/40 bg-[#22D3EE]/15 text-[#CFFAFE]"
+                  ? "border border-clay/30 bg-clay-soft text-[#9C4B33]"
                   : status === "ended" || status === "error"
-                    ? "border border-rose-500/35 bg-rose-500/15 text-rose-200"
-                    : "border border-[#34D399]/45 bg-[#34D399]/15 text-[#A7F3D0]"
+                    ? "border border-[#B3412E]/25 bg-[#FBEFEA] text-[#9C3524]"
+                    : "border border-moss/30 bg-moss-soft text-moss"
               }`}
             >
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
-                  status === "connected" ? "bg-[#34D399] animate-pulse" : "bg-[#22D3EE]"
+                  status === "connected" ? "bg-moss animate-pulse" : "bg-clay"
                 }`}
               />
               {status === "reconnecting" && statusMessage ? statusMessage : status}
             </span>
             <div
-              className="rounded-xl border border-[#8B5CF6]/30 bg-[#0B1020] px-3 py-1.5 font-mono text-sm font-semibold tracking-wider text-[#EEF2FF]"
+              className="rounded-xl border border-line bg-canvas px-3 py-1.5 font-mono text-sm font-semibold tracking-wider text-ink"
               title={status !== "connected" ? "Timer paused while reconnecting" : "Active session time"}
             >
               {minutes}:{secs}
@@ -647,7 +647,7 @@ function LiveInterview() {
       {/* Studio Workspace Body */}
       <main className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-4 px-4 py-4 md:px-6">
         {audioBlocked ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#34D399]/45 bg-[#34D399]/15 px-4 py-3 text-sm text-[#D1FAE5]">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-moss/30 bg-moss-soft px-4 py-3 text-sm text-moss">
             <span>Click <strong>Enable Audio</strong> so your browser allows interviewer voice playback.</span>
             <button type="button" onClick={() => void unlockAudio()} className="btn-primary px-4 py-1.5 text-xs">
               Enable audio
@@ -656,7 +656,7 @@ function LiveInterview() {
         ) : null}
 
         {activeNotice ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#22D3EE]/35 bg-[#22D3EE]/15 px-4 py-2.5 text-sm text-[#CFFAFE]">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-clay/30 bg-clay-soft px-4 py-2.5 text-sm text-[#9C4B33]">
             <span>{activeNotice}</span>
             {status === "error" ? (
               <button type="button" onClick={reconnectNow} className="btn-primary px-3 py-1.5 text-xs">
@@ -682,10 +682,10 @@ function LiveInterview() {
                 />
 
                 {videoOn ? (
-                  <div className="absolute bottom-14 right-3 w-32 overflow-hidden rounded-xl border-2 border-[#8B5CF6]/70 bg-[#0B1020] shadow-xl sm:w-36">
+                  <div className="absolute bottom-14 right-3 w-32 overflow-hidden rounded-xl border-2 border-line bg-canvas shadow-xl sm:w-36">
                     <video ref={videoRef} autoPlay playsInline muted className="aspect-video w-full scale-x-[-1] object-cover" />
-                    <span className="absolute left-1.5 top-1.5 flex items-center gap-1 rounded-full bg-[#0B1020]/80 px-1.5 py-0.5 text-[10px] font-medium text-[#A7F3D0]">
-                      <span className="h-1.5 w-1.5 rounded-full bg-[#34D399]" />
+                    <span className="absolute left-1.5 top-1.5 flex items-center gap-1 rounded-full bg-canvas/80 px-1.5 py-0.5 text-[10px] font-medium text-moss">
+                      <span className="h-1.5 w-1.5 rounded-full bg-moss" />
                       You
                     </span>
                   </div>
@@ -693,21 +693,21 @@ function LiveInterview() {
               </div>
 
               {/* Audio & Progress Dock */}
-              <div className="rounded-2xl border border-[#8B5CF6]/25 bg-[#0E1428] p-3.5">
+              <div className="rounded-2xl border border-line bg-canvas p-3.5">
                 <div className="mb-3">
-                  <div className="mb-1.5 flex items-center justify-between text-[11px] uppercase tracking-wider text-[#9AA6C8]">
+                  <div className="mb-1.5 flex items-center justify-between text-[11px] uppercase tracking-wider text-taupe">
                     <span>Session Progress</span>
-                    <span className="font-mono text-[#E0E7FF]">
+                    <span className="font-mono text-ink">
                       {minutes}:{secs}
                       {isReconnecting ? " · paused" : ""}
                     </span>
                   </div>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-[#1B2440]">
-                    <div className="h-full w-1/3 rounded-full bg-gradient-to-r from-[#8B5CF6] via-[#22D3EE] to-[#34D399]" />
+                  <div className="h-1.5 overflow-hidden rounded-full bg-canvas">
+                    <div className="h-full w-1/3 rounded-full bg-gradient-to-r from-clay via-clay to-moss" />
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between gap-2 text-xs text-[#C7D2FE]">
+                <div className="flex items-center justify-between gap-2 text-xs text-ink">
                   <label htmlFor="avik-volume" className="font-medium">
                     Speaker {playbackMuted ? "Muted" : `${Math.round(volume * 100)}%`}
                   </label>
@@ -715,7 +715,7 @@ function LiveInterview() {
                     <button
                       type="button"
                       onClick={() => void playTestTone()}
-                      className="rounded-md border border-[#22D3EE]/30 px-2 py-0.5 text-[11px] text-[#22D3EE] transition hover:bg-[#22D3EE]/15"
+                      className="rounded-md border border-clay/30 px-2 py-0.5 text-[11px] text-[#9C4B33] transition hover:bg-clay-soft"
                     >
                       Test sound
                     </button>
@@ -725,7 +725,7 @@ function LiveInterview() {
                         void unlockAudio();
                         setPlaybackMuted(!playbackMuted);
                       }}
-                      className="rounded-md border border-[#34D399]/30 px-2 py-0.5 text-[11px] text-[#34D399] transition hover:bg-[#34D399]/15"
+                      className="rounded-md border border-moss/30 px-2 py-0.5 text-[11px] text-moss transition hover:bg-moss-soft"
                     >
                       {playbackMuted ? "Unmute" : "Mute"}
                     </button>
@@ -743,7 +743,7 @@ function LiveInterview() {
                     if (playbackMuted) setPlaybackMuted(false);
                     setVolume(Number(event.target.value));
                   }}
-                  className="mt-2 w-full accent-[#34D399]"
+                  className="mt-2 w-full accent-[#323232]"
                 />
               </div>
 
@@ -755,8 +755,8 @@ function LiveInterview() {
                   disabled={!canSpeak}
                   className={`flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
                     !muted
-                      ? "bg-[#34D399] text-[#052E2B] shadow-[0_0_20px_rgba(52, 211, 153,0.35)]"
-                      : "bg-gradient-to-r from-[#8B5CF6] to-[#22D3EE] text-[#0B1020] hover:brightness-105"
+                      ? "bg-moss text-canvas"
+                      : "bg-clay text-canvas hover:brightness-105"
                   }`}
                 >
                   <MicIcon muted={muted} />
@@ -768,8 +768,8 @@ function LiveInterview() {
                   onClick={() => void toggleVideo()}
                   className={`flex items-center justify-center gap-2 rounded-xl border px-3.5 py-3 text-sm font-medium transition ${
                     videoOn
-                      ? "border-[#34D399] bg-[#34D399]/20 text-[#D1FAE5]"
-                      : "border-[#8B5CF6]/30 bg-[#0E1428] text-[#C7D2FE] hover:border-[#22D3EE]"
+                      ? "border-moss bg-moss-soft text-moss"
+                      : "border-line bg-canvas text-ink hover:border-clay/30"
                   }`}
                   title={videoOn ? "Turn camera off" : "Turn camera on"}
                 >
@@ -780,7 +780,7 @@ function LiveInterview() {
                 <button
                   type="button"
                   onClick={handleEndInterview}
-                  className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-sm font-medium text-rose-200 transition hover:bg-rose-500/20 disabled:opacity-50"
+                  className="rounded-xl border border-[#B3412E]/25 bg-[#FBEFEA] px-4 py-3 text-sm font-medium text-[#9C3524] transition hover:bg-[#FBEFEA] disabled:opacity-50"
                   disabled={status === "ending" || status === "ended"}
                 >
                   End
@@ -792,15 +792,15 @@ function LiveInterview() {
           {/* Right Interactive Studio Panel: Tabs for Chat, Code IDE, Notes */}
           <section className="glass-card flex h-[690px] max-h-[82vh] flex-col overflow-hidden">
             {/* Workspace Tabs Header */}
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#8B5CF6]/20 bg-[#0E1428]/80 px-5 py-3">
-              <div className="flex items-center gap-1.5 rounded-xl border border-[#8B5CF6]/20 bg-[#0B1020] p-1">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line bg-canvas/80 px-5 py-3">
+              <div className="flex items-center gap-1.5 rounded-xl border border-line bg-canvas p-1">
                 <button
                   type="button"
                   onClick={() => setRightTab("chat")}
                   className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
                     rightTab === "chat"
-                      ? "bg-[#8B5CF6] text-[#0B1020]"
-                      : "text-[#A5B4FC] hover:text-[#EEF2FF]"
+                      ? "bg-ink text-canvas"
+                      : "text-ink hover:text-ink"
                   }`}
                 >
                   Conversation ({transcript.length})
@@ -810,8 +810,8 @@ function LiveInterview() {
                   onClick={() => setRightTab("code")}
                   className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
                     rightTab === "code"
-                      ? "bg-[#22D3EE] text-[#0B1020]"
-                      : "text-[#A5B4FC] hover:text-[#EEF2FF]"
+                      ? "bg-clay text-canvas"
+                      : "text-ink hover:text-ink"
                   }`}
                 >
                   Code Editor {codeProblem ? "• Active" : ""}
@@ -821,8 +821,8 @@ function LiveInterview() {
                   onClick={() => setRightTab("notes")}
                   className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
                     rightTab === "notes"
-                      ? "bg-[#34D399] text-[#052E2B]"
-                      : "text-[#A5B4FC] hover:text-[#EEF2FF]"
+                      ? "bg-moss text-canvas"
+                      : "text-ink hover:text-ink"
                   }`}
                 >
                   Notes ({notes.length})
@@ -833,7 +833,7 @@ function LiveInterview() {
                 type="button"
                 onClick={raiseHand}
                 disabled={!canSpeak}
-                className="rounded-xl border border-[#22D3EE]/30 bg-[#131A2E] px-3 py-1.5 text-xs font-medium text-[#CFFAFE] transition hover:border-[#22D3EE] disabled:opacity-40"
+                className="rounded-xl border border-clay/30 bg-canvas px-3 py-1.5 text-xs font-medium text-[#9C4B33] transition hover:border-clay/30 disabled:opacity-40"
               >
                 ✋ Ask doubt
               </button>
@@ -842,16 +842,16 @@ function LiveInterview() {
             {rightTab === "chat" ? (
               <div className="flex min-h-0 flex-1 flex-col p-4 sm:p-5">
                 {/* Compact Concept / Focus Drawer */}
-                <div className="mb-3 shrink-0 rounded-2xl border border-[#8B5CF6]/25 bg-[#0E1428] p-3">
+                <div className="mb-3 shrink-0 rounded-2xl border border-line bg-canvas p-3">
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#22D3EE]">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#9C4B33]">
                       {sessionMode === "communication" ? "Communication Focus" : "Concepts to Guide / Practice"}
                     </span>
                     <button
                       type="button"
                       onClick={applySelectedConcepts}
                       disabled={!canSpeak || selectedConcepts.length === 0}
-                      className="rounded-lg bg-[#34D399]/25 px-3 py-1 text-xs font-semibold text-[#D1FAE5] transition hover:bg-[#34D399]/40 disabled:opacity-40"
+                      className="rounded-lg bg-moss-soft px-3 py-1 text-xs font-semibold text-moss transition hover:bg-moss-soft disabled:opacity-40"
                     >
                       {sessionMode === "communication" ? `Practice (${selectedConcepts.length})` : `Guide me (${selectedConcepts.length})`}
                     </button>
@@ -867,8 +867,8 @@ function LiveInterview() {
                           onClick={() => toggleConcept(concept)}
                           className={`rounded-full border px-2.5 py-1 text-xs transition ${
                             active
-                              ? "border-[#34D399] bg-[#34D399]/20 text-[#D1FAE5]"
-                              : "border-[#8B5CF6]/25 bg-[#0B1020] text-[#9AA6C8] hover:text-[#EEF2FF]"
+                              ? "border-moss bg-moss-soft text-moss"
+                              : "border-line bg-canvas text-taupe hover:text-ink"
                           }`}
                         >
                           {active ? "✓ " : "+ "}
@@ -918,8 +918,8 @@ function LiveInterview() {
                             <div
                               className={`mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
                                 label === "Arvi"
-                                  ? "bg-[#22D3EE] text-[#0B1020]"
-                                  : "bg-[#8B5CF6] text-[#0B1020]"
+                                  ? "bg-clay text-canvas"
+                                  : "bg-ink text-canvas"
                               }`}
                             >
                               {badgeChar}
@@ -928,11 +928,11 @@ function LiveInterview() {
                           <div
                             className={`max-w-[85%] rounded-2xl border px-4 py-3 text-sm leading-relaxed ${
                               isAssistant
-                                ? "rounded-tl-sm border-[#8B5CF6]/30 bg-[#131A2E] text-[#EEF2FF]"
-                                : "rounded-tr-sm border-[#34D399]/40 bg-[#34D399]/15 text-[#ECFDF5]"
+                                ? "rounded-tl-sm border-line bg-canvas text-ink"
+                                : "rounded-tr-sm border-moss/30 bg-moss-soft text-moss"
                             }`}
                           >
-                            <p className="mb-1 text-[10px] font-semibold uppercase tracking-widest text-[#22D3EE]">
+                            <p className="mb-1 text-[10px] font-semibold uppercase tracking-widest text-[#9C4B33]">
                               {label}
                             </p>
                             <p className="whitespace-pre-wrap">{line.text}</p>
@@ -942,7 +942,7 @@ function LiveInterview() {
                     })
                   ) : (
                     <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-[#8B95B8]">
-                      <p className="text-sm font-medium text-[#C7D2FE]">
+                      <p className="text-sm font-medium text-ink">
                         {status === "connecting" ? "Preparing your studio room..." : "Your session is live"}
                       </p>
                       <p className="max-w-sm text-xs">
@@ -951,7 +951,7 @@ function LiveInterview() {
                     </div>
                   )}
                   {interimSpeech ? (
-                    <div className="ml-auto max-w-[80%] rounded-2xl border border-[#34D399]/30 bg-[#34D399]/10 px-4 py-2 text-xs italic text-[#D1FAE5]">
+                    <div className="ml-auto max-w-[80%] rounded-2xl border border-moss/30 bg-moss-soft px-4 py-2 text-xs italic text-moss">
                       Listening: {interimSpeech}…
                     </div>
                   ) : null}
@@ -959,7 +959,7 @@ function LiveInterview() {
                 </div>
 
                 {/* Floating Composer */}
-                <form onSubmit={handleChatSubmit} className="mt-3 flex shrink-0 gap-2 border-t border-[#8B5CF6]/20 pt-3">
+                <form onSubmit={handleChatSubmit} className="mt-3 flex shrink-0 gap-2 border-t border-line pt-3">
                   <input
                     type="text"
                     value={chatInput}
@@ -981,15 +981,15 @@ function LiveInterview() {
 
             {rightTab === "code" ? (
               <div className="flex min-h-0 flex-1 flex-col p-5">
-                <div className="mb-3 flex flex-wrap items-start justify-between gap-2 rounded-xl border border-[#8B5CF6]/25 bg-[#0E1428] p-3.5">
+                <div className="mb-3 flex flex-wrap items-start justify-between gap-2 rounded-xl border border-line bg-canvas p-3.5">
                   <div>
-                    <span className="rounded bg-[#22D3EE]/20 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-[#CFFAFE]">
+                    <span className="rounded bg-clay-soft px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-[#9C4B33]">
                       {codeProblem?.language ?? "javascript / text"}
                     </span>
-                    <h2 className="mt-1.5 text-base font-semibold text-[#EEF2FF]">
+                    <h2 className="mt-1.5 text-base font-semibold text-ink">
                       {codeProblem?.title ?? "Scratchpad & Coding Workspace"}
                     </h2>
-                    <p className="mt-1 text-xs text-[#C7D2FE]">
+                    <p className="mt-1 text-xs text-ink">
                       {codeProblem?.description ?? "Write code here anytime and submit it to your interviewer for live review."}
                     </p>
                   </div>
@@ -999,7 +999,7 @@ function LiveInterview() {
                   onChange={(event) => setCode(event.target.value)}
                   spellCheck={false}
                   placeholder="// Write your solution or code snippet here..."
-                  className="min-h-0 flex-1 w-full resize-none rounded-2xl border border-[#8B5CF6]/30 bg-[#0B1020] p-4 font-mono text-sm leading-relaxed text-[#D1FAE5] outline-none focus:border-[#34D399]"
+                  className="min-h-0 flex-1 w-full resize-none rounded-2xl border border-line bg-canvas p-4 font-mono text-sm leading-relaxed text-moss outline-none focus:border-moss"
                 />
                 <div className="mt-3 flex justify-end gap-2">
                   <button type="button" onClick={() => setRightTab("chat")} className="btn-ghost px-4 py-2 text-sm">
@@ -1019,19 +1019,19 @@ function LiveInterview() {
 
             {rightTab === "notes" ? (
               <div className="flex min-h-0 flex-1 flex-col p-5">
-                <h2 className="mb-3 text-base font-semibold text-[#EEF2FF]">Session Key Notes &amp; Coaching Tips</h2>
+                <h2 className="mb-3 text-base font-semibold text-ink">Session Key Notes &amp; Coaching Tips</h2>
                 <div className="min-h-0 flex-1 overflow-y-auto pr-1">
                   {notes.length ? (
-                    <ul className="space-y-2.5 text-sm text-[#C7D2FE]">
+                    <ul className="space-y-2.5 text-sm text-ink">
                       {notes.map((note, index) => (
-                        <li key={index} className="flex gap-3 rounded-xl border border-[#8B5CF6]/25 bg-[#0E1428] p-3.5">
-                          <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-[#34D399]" />
+                        <li key={index} className="flex gap-3 rounded-xl border border-line bg-canvas p-3.5">
+                          <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-moss" />
                           <span>{note}</span>
                         </li>
                       ))}
                     </ul>
                   ) : (
-                    <div className="flex h-full items-center justify-center text-center text-sm text-[#6B7699]">
+                    <div className="flex h-full items-center justify-center text-center text-sm text-taupe">
                       Coaching points, summaries, and phrasing tips from Avik or Arvi will appear here.
                     </div>
                   )}
