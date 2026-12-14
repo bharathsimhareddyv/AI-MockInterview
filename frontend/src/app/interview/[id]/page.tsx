@@ -127,6 +127,8 @@ function LiveInterview() {
   const statusRef = useRef<string>("connecting");
   const transcriptEndRef = useRef<HTMLDivElement | null>(null);
   const speechRecRef = useRef<BrowserSpeechRecognition | null>(null);
+  /** The student wants the browser recogniser on (it auto-restarts after Chrome's silence timeout). */
+  const wantListeningRef = useRef(false);
   const lastFinalIndexRef = useRef(0);
   const providerModeRef = useRef<"live_audio" | "chat_tts">("live_audio");
   const volumeRef = useRef(1);
@@ -153,6 +155,7 @@ function LiveInterview() {
     setPlaybackEnabled,
     startMic,
     stopMic,
+    micLevel,
   } = usePcmAudioPlayer({
     onSpeakingChange: (speaking) => {
       setAvatarState((current) => {
@@ -204,6 +207,7 @@ function LiveInterview() {
   useEffect(() => {
     return () => {
       stopTts();
+      wantListeningRef.current = false;
       speechRecRef.current?.stop();
       stopVideo();
     };
@@ -333,7 +337,8 @@ function LiveInterview() {
       } else if (message.type === "SESSION_ENDED") {
         setPlaybackEnabled(false);
         stopTts();
-        speechRecRef.current?.stop();
+        wantListeningRef.current = false;
+      speechRecRef.current?.stop();
         stopVideo();
         void stopMic();
         setMuted(true);
@@ -457,6 +462,7 @@ function LiveInterview() {
     if (status !== "connected") return;
 
     if (!muted) {
+      wantListeningRef.current = false;
       speechRecRef.current?.stop();
       speechRecRef.current = null;
       setInterimSpeech("");
@@ -479,44 +485,77 @@ function LiveInterview() {
         return;
       }
 
-      const rec = new SpeechRec();
-      rec.continuous = true;
-      rec.interimResults = true;
-      rec.lang = "en-US";
-      lastFinalIndexRef.current = 0;
+      const lang = typeof navigator !== "undefined" && /^en/i.test(navigator.language) ? navigator.language : "en-IN";
+      const startRecognition = () => {
+        const rec = new SpeechRec();
+        rec.continuous = true;
+        rec.interimResults = true;
+        rec.lang = lang;
+        lastFinalIndexRef.current = 0;
 
-      rec.onresult = (event: BrowserSpeechEvent) => {
-        let interim = "";
-        const finalized: string[] = [];
-        for (let i = Math.max(event.resultIndex, lastFinalIndexRef.current); i < event.results.length; i += 1) {
-          const res = event.results[i];
-          const text = res?.[0]?.transcript?.trim() ?? "";
-          if (!text) continue;
-          if (res.isFinal) {
-            finalized.push(text);
-            lastFinalIndexRef.current = i + 1;
-          } else {
-            interim += `${interim ? " " : ""}${text}`;
+        rec.onresult = (event: BrowserSpeechEvent) => {
+          // Ignore what the mic hears while the interviewer's voice is playing,
+          // otherwise the recogniser transcribes Avik/Arvi and sends it back as you.
+          if (window.speechSynthesis?.speaking) {
+            lastFinalIndexRef.current = event.results.length;
+            setInterimSpeech("");
+            return;
           }
-        }
-        setInterimSpeech(interim);
-        if (finalized.length > 0) {
+          let interim = "";
+          const finalized: string[] = [];
+          for (let i = Math.max(event.resultIndex, lastFinalIndexRef.current); i < event.results.length; i += 1) {
+            const res = event.results[i];
+            const text = res?.[0]?.transcript?.trim() ?? "";
+            if (!text) continue;
+            if (res.isFinal) {
+              finalized.push(text);
+              lastFinalIndexRef.current = i + 1;
+            } else {
+              interim += `${interim ? " " : ""}${text}`;
+            }
+          }
+          setInterimSpeech(interim);
+          if (finalized.length > 0) {
+            setInterimSpeech("");
+            sendUserTurn(finalized.join(" "));
+          }
+        };
+        rec.onerror = (event) => {
+          const code = event?.error;
+          if (code === "not-allowed" || code === "service-not-allowed" || code === "audio-capture") {
+            wantListeningRef.current = false;
+            setNotice(code === "audio-capture"
+              ? "No microphone was found. Plug one in or check your system sound settings."
+              : "Microphone access is blocked. Allow it in the browser's address bar, then press Start speaking again.");
+          }
+          // "no-speech", "network" and "aborted" are recovered by onend restarting.
+        };
+        rec.onend = () => {
           setInterimSpeech("");
-          sendUserTurn(finalized.join(" "));
-        }
+          if (wantListeningRef.current && statusRef.current === "connected") {
+            try {
+              startRecognition();
+              return;
+            } catch {
+              /* fall through and turn the mic off */
+            }
+          }
+          wantListeningRef.current = false;
+          setMuted(true);
+          speechRecRef.current = null;
+        };
+        rec.start();
+        speechRecRef.current = rec;
       };
-      rec.onerror = () => {
-        setInterimSpeech("");
-        setMuted(true);
-        speechRecRef.current = null;
-      };
-      rec.onend = () => {
-        setInterimSpeech("");
-        setMuted(true);
-        speechRecRef.current = null;
-      };
-      rec.start();
-      speechRecRef.current = rec;
+
+      wantListeningRef.current = true;
+      try {
+        startRecognition();
+      } catch {
+        wantListeningRef.current = false;
+        setNotice("Could not start voice input. Type your answer in the chat box instead.");
+        return;
+      }
       setMuted(false);
       setNotice("");
       return;
@@ -554,7 +593,8 @@ function LiveInterview() {
   const handleEndInterview = () => {
     setPlaybackEnabled(false);
     stopTts();
-    speechRecRef.current?.stop();
+    wantListeningRef.current = false;
+      speechRecRef.current?.stop();
     speechRecRef.current = null;
     stopVideo();
     void stopMic();
@@ -733,6 +773,25 @@ function LiveInterview() {
                   End
                 </button>
               </div>
+
+              {!muted ? (
+                <div className="mt-3 flex items-center gap-3" aria-live="polite">
+                  <span className="shrink-0 font-mono text-[11px] text-taupe">Mic</span>
+                  {providerModeRef.current === "chat_tts" ? (
+                    <span className="text-xs text-moss">Listening{interimSpeech ? ": hearing you…" : ". Speak now"}</span>
+                  ) : (
+                    <>
+                      <div className="flex h-4 flex-1 items-end gap-[3px]">
+                        {Array.from({ length: 24 }, (_, i) => {
+                          const lit = micLevel * 24 > i;
+                          return <span key={i} className={`flex-1 rounded-sm transition-colors duration-75 ${lit ? (i > 18 ? "bg-clay" : "bg-moss") : "bg-ink/[0.08]"}`} style={{ height: `${35 + (i % 4) * 18}%` }} />;
+                        })}
+                      </div>
+                      <span className="w-24 shrink-0 text-right text-[11px] text-taupe">{micLevel > 0.08 ? "Hearing you" : "Speak now"}</span>
+                    </>
+                  )}
+                </div>
+              ) : null}
 
               <div className="mt-4 flex items-center gap-3 border-t border-line pt-4">
                 <button

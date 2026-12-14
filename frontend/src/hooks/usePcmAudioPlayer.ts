@@ -4,6 +4,23 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 const PLAYBACK_SAMPLE_RATE = 24000;
 const CAPTURE_SAMPLE_RATE = 16000;
+/** Mic RMS above this while the interviewer talks counts as the student interrupting (barge-in). */
+const BARGE_IN_RMS = 0.06;
+/** Keep the mic open this long after a barge-in is detected. */
+const BARGE_IN_HOLD_MS = 1200;
+/** Echo tail after interviewer audio stops, during which quiet mic input is still held back. */
+const ECHO_TAIL_S = 0.3;
+
+function int16Rms(buffer: ArrayBuffer): number {
+  const samples = new Int16Array(buffer);
+  if (!samples.length) return 0;
+  let sum = 0;
+  for (let i = 0; i < samples.length; i += 1) {
+    const v = samples[i] / 32768;
+    sum += v * v;
+  }
+  return Math.sqrt(sum / samples.length);
+}
 
 function decodePcm16ToFloat32(base64: string): Float32Array {
   const binary = atob(base64);
@@ -40,6 +57,8 @@ export function usePcmAudioPlayer({ onSpeakingChange }: UsePcmAudioPlayerOptions
   const [volume, setVolumeState] = useState(1);
   const [playbackMuted, setPlaybackMutedState] = useState(false);
   const [audioBlocked, setAudioBlocked] = useState(false);
+  /** 0..1 live microphone loudness, for the "we can hear you" meter. */
+  const [micLevel, setMicLevel] = useState(0);
 
   const playbackContextRef = useRef<AudioContext | null>(null);
   const gainNodeRef = useRef<GainNode | null>(null);
@@ -56,6 +75,17 @@ export function usePcmAudioPlayer({ onSpeakingChange }: UsePcmAudioPlayerOptions
   const captureContextRef = useRef<AudioContext | null>(null);
   const captureStreamRef = useRef<MediaStream | null>(null);
   const captureNodeRef = useRef<AudioWorkletNode | null>(null);
+  const bargeInUntilRef = useRef(0);
+  const lastMicLevelAtRef = useRef(0);
+
+  /** True while interviewer audio is playing (plus a short echo tail). */
+  const isInterviewerAudible = useCallback(() => {
+    const ctx = playbackContextRef.current;
+    if (!ctx || activeSourcesRef.current.size === 0) {
+      return Boolean(ctx && ctx.currentTime < nextStartTimeRef.current + ECHO_TAIL_S);
+    }
+    return true;
+  }, []);
 
   const ensurePlaybackGraph = useCallback((): AudioContext => {
     let ctx = playbackContextRef.current;
@@ -249,6 +279,7 @@ export function usePcmAudioPlayer({ onSpeakingChange }: UsePcmAudioPlayerOptions
     if (ctx && ctx.state !== "closed") {
       await ctx.close().catch(() => undefined);
     }
+    setMicLevel(0);
   }, []);
 
   const startMic = useCallback(
@@ -280,6 +311,20 @@ export function usePcmAudioPlayer({ onSpeakingChange }: UsePcmAudioPlayerOptions
       const node = new AudioWorkletNode(ctx, "pcm-capture-processor");
 
       node.port.onmessage = (event: MessageEvent<ArrayBuffer>) => {
+        const rms = int16Rms(event.data);
+        const now = performance.now();
+        if (now - lastMicLevelAtRef.current > 90) {
+          lastMicLevelAtRef.current = now;
+          setMicLevel(Math.min(1, rms * 6));
+        }
+        // Half-duplex echo guard: while the interviewer is speaking, the
+        // speakers leak into the mic and Gemini's voice detection hears its
+        // own voice as an interruption. Hold back quiet input; let a clearly
+        // louder student voice through so they can still interrupt.
+        if (isInterviewerAudible()) {
+          if (rms >= BARGE_IN_RMS) bargeInUntilRef.current = now + BARGE_IN_HOLD_MS;
+          if (now > bargeInUntilRef.current) return;
+        }
         onPcmChunk(encodeInt16BufferToBase64(event.data), CAPTURE_SAMPLE_RATE);
       };
 
@@ -294,7 +339,7 @@ export function usePcmAudioPlayer({ onSpeakingChange }: UsePcmAudioPlayerOptions
       captureNodeRef.current = node;
       return stream;
     },
-    [stopMic, unlockAudio],
+    [isInterviewerAudible, stopMic, unlockAudio],
   );
 
   const playTestTone = useCallback(async () => {
@@ -357,5 +402,6 @@ export function usePcmAudioPlayer({ onSpeakingChange }: UsePcmAudioPlayerOptions
     setPlaybackEnabled,
     startMic,
     stopMic,
+    micLevel,
   };
 }

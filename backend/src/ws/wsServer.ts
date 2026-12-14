@@ -606,6 +606,9 @@ async function openGeminiSession(ws: WebSocket, ctx: WsClientContext): Promise<S
         console.info("[GeminiLive] onopen", { interviewId: ctx.interviewId, resumed: Boolean(ctx.resumptionHandle) });
       },
       onmessage: (message) => {
+        // Voice and barge-in flushes go out immediately; only transcript /
+        // bookkeeping work is serialised (it may await a translation call).
+        forwardRealtimeAudio(ws, message);
         ctx.msgQueue = ctx.msgQueue
           .then(() => handleGeminiMessage(ws, ctx, message))
           .catch((err) => console.error("[GeminiLive] message handler error:", err));
@@ -727,6 +730,24 @@ function scheduleGeminiReconnect(ws: WebSocket, ctx: WsClientContext, reason: st
   }, delayMs);
 }
 
+/**
+ * Forward interviewer audio and interruption flushes to the browser as soon as
+ * Gemini sends them. Kept out of the ordered message queue so a slow transcript
+ * translation (normalizeToEnglish) can never delay the voice.
+ */
+function forwardRealtimeAudio(ws: WebSocket, message: LiveServerMessage): void {
+  const content = message.serverContent;
+  if (!content) return;
+  if (content.interrupted) sendJson(ws, { type: "AUDIO_FLUSH" });
+  for (const part of content.modelTurn?.parts ?? []) {
+    if (part.inlineData?.data && (!part.inlineData.mimeType || part.inlineData.mimeType.startsWith("audio/"))) {
+      const rateMatch = part.inlineData.mimeType?.match(/rate=(\d+)/);
+      const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
+      sendJson(ws, { type: "AUDIO_RESPONSE", audioBase64: part.inlineData.data, sampleRate });
+    }
+  }
+}
+
 async function handleGeminiMessage(ws: WebSocket, ctx: WsClientContext, message: LiveServerMessage): Promise<void> {
   if (message.setupComplete) {
     ctx.setupCompleteReceived = true;
@@ -737,8 +758,7 @@ async function handleGeminiMessage(ws: WebSocket, ctx: WsClientContext, message:
   const content = message.serverContent;
 
   if (content?.interrupted) {
-    commitActiveTranscript(ctx);
-    sendJson(ws, { type: "AUDIO_FLUSH" });
+    commitActiveTranscript(ctx); // AUDIO_FLUSH already sent by forwardRealtimeAudio
   }
 
   if (content?.inputTranscription?.text) {
@@ -755,14 +775,6 @@ async function handleGeminiMessage(ws: WebSocket, ctx: WsClientContext, message:
     const isFinal = Boolean(content.outputTranscription.finished);
     appendStreamingTranscript(ctx, "bharath", text, isFinal);
     sendJson(ws, { type: "TRANSCRIPT_CHUNK", role: "assistant", text, isFinal });
-  }
-
-  for (const part of content?.modelTurn?.parts ?? []) {
-    if (part.inlineData?.data && (!part.inlineData.mimeType || part.inlineData.mimeType.startsWith("audio/"))) {
-      const rateMatch = part.inlineData.mimeType?.match(/rate=(\d+)/);
-      const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
-      sendJson(ws, { type: "AUDIO_RESPONSE", audioBase64: part.inlineData.data, sampleRate });
-    }
   }
 
   if (content?.turnComplete || content?.generationComplete) {
