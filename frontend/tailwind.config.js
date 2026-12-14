@@ -7,60 +7,55 @@ module.exports = {
   ],
   theme: {
     extend: {
-      // ── Brand palette ───────────────────────────────────────────────
+      // ── "Warm paper" palette — one theme for the whole app ───────────
       colors: {
-        // Deep navy background (interview room feel)
-        navy: {
-          950: "#05080f",
-          900: "#0a1020",
-          800: "#0f1a35",
-          700: "#182448",
+        paper: {
+          DEFAULT: "#F4F1EC", // page background
+          50: "#FBFAF7",
+          100: "#F7F4EF", // sidebar / subtle fill
+          200: "#EFEBE4", // hover fill
+          300: "#E6E0D7", // borders
+          400: "#D6CEC2",
         },
-        // Electric violet – AI accent
-        violet: {
-          400: "#a78bfa",
-          500: "#8b5cf6",
-          600: "#7c3aed",
+        ink: {
+          DEFAULT: "#1E1C1A", // primary text + primary buttons
+          700: "#2E2B28",
+          600: "#4A4540",
+          500: "#6B655E", // secondary text
+          400: "#948D84", // muted text
+          300: "#B9B2A8",
         },
-        // Cyan glow – live / active states
-        cyan: {
-          400: "#22d3ee",
-          500: "#06b6d4",
-        },
-        // Amber – warnings / scoring highlights
-        amber: {
-          400: "#fbbf24",
-          500: "#f59e0b",
-        },
+        clay: { 50: "#FBEDE7", 100: "#F6DCD1", 400: "#D9805F", 500: "#C4623F", 700: "#8F3F22" },
+        moss: { 50: "#E9F3EC", 100: "#D5EADB", 300: "#9CCBA9", 500: "#2F7D4F", 700: "#1F5A37" },
+        sand: { 100: "#EAD9C6", 200: "#DCCDBE", 300: "#CBB8A3" },
       },
-      // ── Custom gradients via bg-gradient-* ──────────────────────────
-      backgroundImage: {
-        "hero-gradient":
-          "radial-gradient(ellipse at 50% 0%, rgba(139,92,246,0.25) 0%, rgba(5,8,15,0) 70%)",
-        "card-glass":
-          "linear-gradient(135deg, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0.01) 100%)",
-      },
-      // ── Fonts ────────────────────────────────────────────────────────
       fontFamily: {
         sans: ["Inter", "ui-sans-serif", "system-ui"],
         mono: ["JetBrains Mono", "ui-monospace", "SFMono-Regular"],
       },
-      // ── Animation ────────────────────────────────────────────────────
+      boxShadow: {
+        card: "0 1px 0 rgba(30,28,26,0.03), 0 1px 2px rgba(30,28,26,0.04)",
+        lift: "0 1px 2px rgba(30,28,26,0.05), 0 12px 32px -12px rgba(30,28,26,0.18)",
+      },
       keyframes: {
-        "pulse-glow": {
-          "0%, 100%": { boxShadow: "0 0 12px rgba(139,92,246,0.4)" },
-          "50%": { boxShadow: "0 0 32px rgba(139,92,246,0.9)" },
-        },
         "fade-in-up": {
-          "0%": { opacity: "0", transform: "translateY(16px)" },
+          "0%": { opacity: "0", transform: "translateY(12px)" },
           "100%": { opacity: "1", transform: "translateY(0)" },
+        },
+        float: {
+          "0%, 100%": { transform: "translateY(0)" },
+          "50%": { transform: "translateY(-8px)" },
+        },
+        wave: {
+          "0%, 100%": { transform: "scaleY(0.4)" },
+          "50%": { transform: "scaleY(1)" },
         },
       },
       animation: {
-        "pulse-glow": "pulse-glow 2s ease-in-out infinite",
-        "fade-in-up": "fade-in-up 0.4s ease-out both",
+        "fade-in-up": "fade-in-up 0.5s ease-out both",
+        float: "float 6s ease-in-out infinite",
+        wave: "wave 1.2s ease-in-out infinite",
       },
-      // ── Border radius ────────────────────────────────────────────────
       borderRadius: {
         "2xl": "1rem",
         "3xl": "1.5rem",

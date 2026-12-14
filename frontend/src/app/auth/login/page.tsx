@@ -9,6 +9,7 @@ import { useState, FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
+import { AuthShell } from "@/components/layout/AuthShell";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 
@@ -59,25 +60,21 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center px-4">
-      <div className="glass-card w-full max-w-sm p-8 animate-fade-in-up">
-        <div className="mb-8 text-center">
-          <h1 className="text-2xl font-bold">Welcome back</h1>
-          <p className="mt-1 text-sm text-slate-400">
-            Sign in to continue with{" "}
-            <span className="text-violet-400 font-medium">Bharath</span>
-          </p>
-        </div>
+    <AuthShell
+      title="Welcome back"
+      subtitle={<>Sign in to continue practising with <span className="font-medium text-clay-500">Bharath</span>.</>}
+    >
+      <div>
 
         {error && (
-          <div className="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+          <div className="mb-4 alert-error">
             {error}
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
           <div>
-            <label className="block text-sm font-medium text-slate-300 mb-1.5">Email</label>
+            <label className="label">Email</label>
             <input
               name="email"
               type="email"
@@ -90,8 +87,8 @@ export default function LoginPage() {
 
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="text-sm font-medium text-slate-300">Password</label>
-              <Link href="/auth/forgot" className="text-xs text-violet-400 hover:underline">
+              <label className="text-sm font-medium text-ink-600">Password</label>
+              <Link href="/auth/forgot" className="text-xs link">
                 Forgot password?
               </Link>
             </div>
@@ -109,9 +106,9 @@ export default function LoginPage() {
             <input
               name="rememberMe"
               type="checkbox"
-              className="h-4 w-4 rounded border-white/20 bg-navy-800 text-violet-500"
+              className="h-4 w-4 rounded border-paper-400 accent-ink"
             />
-            <span className="text-sm text-slate-400">Remember me for 7 days</span>
+            <span className="text-sm text-ink-500">Remember me for 7 days</span>
           </label>
 
           <button type="submit" disabled={loading} className="btn-primary w-full">
@@ -121,9 +118,9 @@ export default function LoginPage() {
 
         {/* Google sign-in stub */}
         <div className="mt-4 flex items-center gap-3">
-          <hr className="flex-1 border-white/10" />
-          <span className="text-xs text-slate-500">or</span>
-          <hr className="flex-1 border-white/10" />
+          <hr className="flex-1 border-paper-300" />
+          <span className="text-xs text-ink-400">or</span>
+          <hr className="flex-1 border-paper-300" />
         </div>
         <button
           type="button"
@@ -139,13 +136,13 @@ export default function LoginPage() {
           Continue with Google
         </button>
 
-        <p className="mt-6 text-center text-sm text-slate-400">
+        <p className="mt-6 text-center text-sm text-ink-500">
           No account?{" "}
-          <Link href="/auth/register" className="text-violet-400 hover:underline font-medium">
+          <Link href="/auth/register" className="link">
             Create one free
           </Link>
         </p>
       </div>
-    </main>
+    </AuthShell>
   );
 }

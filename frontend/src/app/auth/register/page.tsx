@@ -10,6 +10,8 @@ import { useState, FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PasswordStrength } from "@/components/auth/PasswordStrength";
+import { AuthShell } from "@/components/layout/AuthShell";
+import { Keycap } from "@/components/illustrations/Keycap";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 
@@ -67,36 +69,28 @@ export default function RegisterPage() {
 
   if (success) {
     return (
-      <main className="flex min-h-screen items-center justify-center px-4">
-        <div className="glass-card max-w-md w-full p-8 text-center animate-fade-in-up">
-          <div className="text-5xl mb-4">📧</div>
-          <h1 className="text-2xl font-bold mb-2">Check your email</h1>
-          <p className="text-slate-400 text-sm mb-6">
-            We&apos;ve sent a verification link to your email address.
-            Click it to activate your account.
-          </p>
-          <Link href="/auth/login" className="btn-ghost text-sm">
-            Back to Sign in
-          </Link>
-        </div>
-      </main>
+      <AuthShell
+        title="Check your email"
+        subtitle="We've sent a verification link to your email address. Click it to activate your account."
+      >
+        <Keycap icon="message" tone="moss" size={56} />
+        <Link href="/auth/login" className="btn-primary mt-8">
+          Back to sign in
+        </Link>
+      </AuthShell>
     );
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center px-4 py-16">
-      <div className="glass-card w-full max-w-md p-8 animate-fade-in-up">
-        {/* Header */}
-        <div className="mb-8 text-center">
-          <h1 className="text-2xl font-bold">Create your account</h1>
-          <p className="mt-1 text-sm text-slate-400">
-            Start practising with{" "}
-            <span className="text-violet-400 font-medium">Bharath</span>, your AI-powered mentor
-          </p>
-        </div>
+    <AuthShell
+      title="Create your account"
+      screen="code"
+      subtitle={<>Start practising with <span className="font-medium text-clay-500">Bharath</span>, your AI-powered mentor.</>}
+    >
+      <div>
 
         {errors._form && (
-          <div className="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400">
+          <div className="mb-4 alert-error">
             {errors._form}
           </div>
         )}
@@ -110,7 +104,7 @@ export default function RegisterPage() {
 
           {/* Password */}
           <div>
-            <label className="block text-sm font-medium text-slate-300 mb-1.5">
+            <label className="label">
               Password
             </label>
             <input
@@ -150,13 +144,13 @@ export default function RegisterPage() {
                 name="consent"
                 type="checkbox"
                 required
-                className="mt-0.5 h-4 w-4 rounded border-white/20 bg-navy-800 text-violet-500 focus:ring-violet-500"
+                className="mt-0.5 h-4 w-4 rounded border-paper-400 accent-ink"
               />
-              <span className="text-sm text-slate-400">
+              <span className="text-sm text-ink-500">
                 I agree to the{" "}
-                <Link href="/terms" className="text-violet-400 hover:underline">Terms of Service</Link>{" "}
+                <Link href="/terms" className="link">Terms of Service</Link>{" "}
                 and{" "}
-                <Link href="/privacy" className="text-violet-400 hover:underline">Privacy Policy</Link>,
+                <Link href="/privacy" className="link">Privacy Policy</Link>,
                 and understand I am interacting with an AI-powered mentor.
               </span>
             </label>
@@ -168,14 +162,14 @@ export default function RegisterPage() {
           </button>
         </form>
 
-        <p className="mt-6 text-center text-sm text-slate-400">
+        <p className="mt-6 text-center text-sm text-ink-500">
           Already have an account?{" "}
-          <Link href="/auth/login" className="text-violet-400 hover:underline font-medium">
+          <Link href="/auth/login" className="link">
             Sign in
           </Link>
         </p>
       </div>
-    </main>
+    </AuthShell>
   );
 }
 
@@ -198,7 +192,7 @@ function Field({
 }) {
   return (
     <div>
-      <label className="block text-sm font-medium text-slate-300 mb-1.5">{label}</label>
+      <label className="label">{label}</label>
       <input
         name={name}
         type={type}
@@ -212,5 +206,5 @@ function Field({
 }
 
 function FieldError({ msg }: { msg: string }) {
-  return <p className="mt-1 text-xs text-red-400">{msg}</p>;
+  return <p className="mt-1 text-xs text-clay-700">{msg}</p>;
 }

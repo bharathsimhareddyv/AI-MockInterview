@@ -1,27 +1,38 @@
 /**
  * @file frontend/src/app/mentor/page.tsx
- * Mentor class page – stub for Module 7.
+ * Mentor class — placeholder until Module 7.
  */
 
 import Link from "next/link";
 import type { Metadata } from "next";
+import { AppShell } from "@/components/layout/AppShell";
+import { LaptopDesk } from "@/components/illustrations/LaptopDesk";
 
 export const metadata: Metadata = { title: "Mentor Class" };
 
 export default function MentorPage() {
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center px-6 py-20">
-      <div className="glass-card w-full max-w-lg p-10 text-center animate-fade-in-up">
-        <span className="mb-4 inline-block text-4xl">👨‍🏫</span>
-        <h1 className="mb-2 text-2xl font-bold">Mentor Class</h1>
-        <p className="mb-8 text-sm text-slate-400">
-          Module 7 — coming soon. Scheduled live sessions with Bharath, your
-          AI-powered mentor.
-        </p>
-        <Link href="/" className="btn-ghost text-sm">
-          ← Back to Home
-        </Link>
+    <AppShell>
+      <div className="animate-fade-in-up">
+        <Link href="/dashboard" className="text-ink-500 hover:text-ink">← Overview</Link>
+        <section className="card mt-6 grid items-center gap-10 overflow-hidden p-6 sm:p-10 lg:grid-cols-2">
+          <div>
+            <span className="pill-moss">Coming soon · Module 7</span>
+            <h1 className="mt-4 text-4xl font-semibold">Mentor class</h1>
+            <p className="mt-3 max-w-md leading-relaxed text-ink-500">
+              Scheduled live sessions with Bharath, your AI-powered mentor, covering coding,
+              system design and behavioural rounds.
+            </p>
+            <div className="mt-8 flex gap-2">
+              <Link href="/dashboard" className="btn-ghost">Back to overview</Link>
+              <Link href="/interview/setup" className="btn-primary">Start interview</Link>
+            </div>
+          </div>
+          <div className="rounded-2xl bg-paper-100 p-4">
+            <LaptopDesk id="mentor" screen="code" />
+          </div>
+        </section>
       </div>
-    </main>
+    </AppShell>
   );
 }
