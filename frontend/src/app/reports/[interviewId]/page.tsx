@@ -1,14 +1,30 @@
 "use client";
 
+/**
+ * @file frontend/src/app/reports/[interviewId]/page.tsx
+ * Interview report — score ring + KPIs, recommendation, topic meters,
+ * strengths / weaknesses, mistakes, question-by-question analysis, transcript.
+ */
+
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { RouteGuard } from "@/components/auth/RouteGuard";
+import { StudentShell } from "@/components/atelier/Shells";
+import { Tile3D } from "@/components/atelier/Tile3D";
+import { ButtonLink, Card, CardHeader, Chip, EmptyState, Eyebrow, Kpi, Skeleton, cx } from "@/components/atelier/ui";
 import { evaluateInterview, getInterviewReport, type InterviewReport } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 
+const VERDICT = {
+  correct: { label: "Correct", bar: "border-l-moss", text: "text-moss" },
+  partially_correct: { label: "Partly correct", bar: "border-l-[#A66A12]", text: "text-[#A66A12]" },
+  incorrect: { label: "Incorrect", bar: "border-l-[#B3412E]", text: "text-[#9C3524]" },
+  not_answered: { label: "Not answered", bar: "border-l-ink/20", text: "text-taupe" },
+} as const;
+
 function ReportContent() {
-  const { accessToken } = useAuth();
+  const { accessToken, user, logout } = useAuth();
   const params = useParams<{ interviewId: string }>();
   const [report, setReport] = useState<InterviewReport | null>(null);
   const [transcript, setTranscript] = useState<Array<{ speaker: string; text: string }>>([]);
@@ -31,10 +47,216 @@ function ReportContent() {
     })();
   }, [accessToken, params.interviewId]);
 
-  if (loading) return <div className="flex min-h-screen items-center justify-center text-taupe">Preparing your report...</div>;
-  if (error || !report) return <main className="mx-auto max-w-2xl px-6 py-20"><div className="glass-card p-8"><h1 className="text-2xl font-bold">Report unavailable</h1><p className="mt-3 text-taupe">{error || "Finish a session with a transcript before evaluating it."}</p><Link href="/dashboard" className="btn-primary mt-6 inline-block">Back to dashboard</Link></div></main>;
-  const details = report.report;
-  return <main className="min-h-screen px-4 py-8 text-ink md:px-8"><div className="mx-auto max-w-6xl"><Link href="/dashboard" className="text-sm text-taupe hover:text-ink">← Dashboard</Link><div className="mt-5 flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs uppercase tracking-[.22em] text-[#9C4B33]">AI-powered mentor feedback</p><h1 className="mt-2 text-3xl font-bold">Interview report</h1></div><div className="rounded-2xl border border-clay/30 bg-clay-soft px-6 py-4 text-center"><p className="text-4xl font-bold text-[#9C4B33]">{report.overallScore}</p><p className="text-xs uppercase tracking-widest text-[#9C4B33]">out of 100</p></div></div>{details.session_stats ? <div className="mt-4 flex flex-wrap gap-2 text-xs text-ink">{[`⏱ ${details.session_stats.minutes_used || "?"} / ${details.session_stats.minutes_scheduled} min`, `❓ ${details.session_stats.questions_asked} questions`, `💬 ${details.session_stats.student_responses} answers`, `✍ ~${details.session_stats.avg_answer_words} words per answer`].map((chip) => <span key={chip} className="rounded-full border border-line bg-ink/[0.04] px-3 py-1">{chip}</span>)}</div> : null}{details.summary ? <section className="glass-card mt-5 p-5"><h2 className="text-lg font-semibold">Summary</h2><p className="mt-2 leading-relaxed text-ink">{details.summary}</p></section> : null}<div className="mt-6 grid gap-5 md:grid-cols-2"><section className="glass-card p-5"><h2 className="text-lg font-semibold">Recommendation</h2><p className="mt-3 text-xl text-clay">{details.recommendation}</p><div className="mt-5 grid grid-cols-2 gap-3 text-sm"><div className="rounded-xl bg-ink/[0.04] p-3">Communication <b className="float-right">{details.communication}/10</b></div><div className="rounded-xl bg-ink/[0.04] p-3">Problem solving <b className="float-right">{details.problem_solving}/10</b></div></div></section><section className="glass-card p-5"><h2 className="text-lg font-semibold">Topic scores</h2><div className="mt-3 space-y-3">{details.topic_scores.map((topic) => <div key={topic.topic}><div className="flex justify-between text-sm"><span>{topic.topic}</span><span className={topic.assessed === false ? "text-taupe" : ""}>{topic.assessed === false ? "Not assessed" : `${topic.score}/10`}</span></div>{topic.assessed === false ? null : <div className="mt-1 h-2 rounded-full bg-ink/[0.04]"><div className="h-full rounded-full bg-gradient-to-r from-clay to-clay" style={{ width: `${topic.score * 10}%` }} /></div>}<p className="mt-1 text-xs text-taupe">{topic.comments}</p></div>)}</div></section></div><div className="mt-5 grid gap-5 lg:grid-cols-2"><section className="glass-card p-5"><h2 className="text-lg font-semibold">Strengths</h2><ul className="mt-3 list-disc space-y-2 pl-5 text-ink">{details.strengths.map((item) => <li key={item}>{item}</li>)}</ul><h2 className="mt-6 text-lg font-semibold">Practice next</h2><ul className="mt-3 space-y-2">{details.study_plan.map((item) => <li key={item.topic} className="rounded-xl bg-ink/[0.04] p-3 text-sm"><b>{item.topic}</b><span className="ml-2 text-taupe">{item.days} days · {item.resources.join(", ")}</span></li>)}</ul></section><section className="glass-card p-5"><h2 className="text-lg font-semibold">Mistakes to fix</h2>{details.mistakes_to_fix.length ? <div className="mt-3 space-y-3">{details.mistakes_to_fix.map((item, index) => <div key={index} className="rounded-xl bg-[#FBEFEA] p-3 text-sm"><p className="font-medium">{item.question}</p><p className="mt-2 text-[#9C3524]">Your answer: {item.student_answer}</p><p className="mt-1 text-moss">Better answer: {item.correct_answer}</p></div>)}</div> : <p className="mt-3 text-taupe">No critical mistakes recorded.</p>}</section></div>{details.communication_feedback ? <section className="glass-card mt-5 p-5"><h2 className="text-lg font-semibold">How you communicated</h2><p className="mt-2 leading-relaxed text-ink">{details.communication_feedback}</p></section> : null}{details.question_breakdown?.length ? <section className="glass-card mt-5 p-5"><h2 className="text-lg font-semibold">Question-by-question analysis</h2><div className="mt-3 space-y-3">{details.question_breakdown.map((item, index) => { const tone = item.verdict === "correct" ? "border-moss/30 text-moss" : item.verdict === "partially_correct" ? "border-[#A66A12]/25 text-[#A66A12]" : item.verdict === "incorrect" ? "border-[#B3412E]/25 text-[#9C3524]" : "border-line text-taupe"; const label = item.verdict === "correct" ? "Correct" : item.verdict === "partially_correct" ? "Partly correct" : item.verdict === "incorrect" ? "Incorrect" : "Not answered"; return <div key={index} className={`rounded-xl border-l-4 bg-ink/[0.04] p-4 text-sm ${tone.split(" ")[0]}`}><div className="flex flex-wrap items-center justify-between gap-2"><span className={`text-xs font-semibold uppercase tracking-wider ${tone.split(" ")[1]}`}>Q{index + 1} · {label}{item.topic ? ` · ${item.topic}` : ""}</span><b>{item.score}/10</b></div><p className="mt-2 font-medium text-ink">{item.question}</p><p className="mt-1 text-taupe">You said: {item.answer_summary}</p><p className="mt-1 text-ink">💡 {item.feedback}</p></div>; })}</div></section> : null}<section className="glass-card mt-5 p-5"><h2 className="text-lg font-semibold">Transcript</h2><div className="mt-3 max-h-96 space-y-2 overflow-y-auto">{transcript.map((line, index) => <p key={index} className="text-sm"><span className="mr-2 font-semibold text-[#9C4B33]">{line.speaker === "bharath" ? "Avik" : "You"}:</span>{line.text}</p>)}</div></section></div></main>;
+  const signOut = async () => { await logout(); window.location.assign("/auth/login"); };
+
+  return (
+    <StudentShell active="/dashboard" userName={user?.name || "Student"} onSignOut={() => void signOut()}>
+      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
+        <Link href="/dashboard" className="text-sm text-taupe hover:text-ink">← Home</Link>
+        {loading ? <LoadingReport /> : error || !report ? (
+          <Card className="mt-6 p-8">
+            <EmptyState title="Report unavailable" action={<ButtonLink href="/dashboard">Back to home</ButtonLink>}>
+              {error || "Finish a session with a transcript before evaluating it."}
+            </EmptyState>
+          </Card>
+        ) : <ReportBody report={report} transcript={transcript} />}
+      </main>
+    </StudentShell>
+  );
 }
 
-export default function ReportPage() { return <RouteGuard><ReportContent /></RouteGuard>; }
+function LoadingReport() {
+  return (
+    <div className="mt-6 space-y-4" aria-label="Preparing your report">
+      <p className="text-sm text-taupe">Preparing your report…</p>
+      <Skeleton className="h-40" />
+      <div className="grid gap-4 sm:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-24" />)}</div>
+      <Skeleton className="h-64" />
+    </div>
+  );
+}
+
+function ScoreRing({ score }: { score: number }) {
+  const r = 52;
+  const c = 2 * Math.PI * r;
+  const pct = Math.max(0, Math.min(100, score)) / 100;
+  const tone = score >= 75 ? "#2E6F40" : score >= 50 ? "#323232" : "#C86D51";
+  return (
+    <div className="relative h-36 w-36 shrink-0">
+      <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90">
+        <circle cx="60" cy="60" r={r} fill="none" stroke="rgba(50,50,50,0.08)" strokeWidth="10" />
+        <circle cx="60" cy="60" r={r} fill="none" stroke={tone} strokeWidth="10" strokeLinecap="round" strokeDasharray={`${c * pct} ${c}`} />
+      </svg>
+      <div className="absolute inset-0 grid place-items-center text-center">
+        <div><p className="font-mono text-4xl leading-none">{Math.round(score)}</p><p className="mt-1 font-mono text-[11px] text-taupe">/100</p></div>
+      </div>
+    </div>
+  );
+}
+
+function ReportBody({ report, transcript }: { report: InterviewReport; transcript: Array<{ speaker: string; text: string }> }) {
+  const details = report.report;
+  const stats = details.session_stats;
+
+  return (
+    <div className="mt-4 space-y-6">
+      {/* Header */}
+      <Card className="p-6 sm:p-8">
+        <div className="flex flex-col gap-6 sm:flex-row sm:items-center">
+          <ScoreRing score={report.overallScore} />
+          <div className="min-w-0 flex-1">
+            <Eyebrow tone="clay">Interview report</Eyebrow>
+            <h1 className="text-3xl font-bold tracking-tight">{details.recommendation || "Your results"}</h1>
+            {details.summary ? <p className="mt-3 max-w-2xl leading-relaxed text-taupe">{details.summary}</p> : null}
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Chip tone="ink">Communication {details.communication}/10</Chip>
+              <Chip tone="ink">Problem solving {details.problem_solving}/10</Chip>
+              {report.pdfUrl ? <a href={report.pdfUrl} target="_blank" rel="noreferrer"><Chip tone="clay">Download PDF ↓</Chip></a> : null}
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      {/* Session stats */}
+      {stats ? (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Kpi label="Time used" value={stats.minutes_used || "—"} unit={`/${stats.minutes_scheduled} min`} />
+          <Kpi label="Questions asked" value={stats.questions_asked} tone="clay" />
+          <Kpi label="Your answers" value={stats.student_responses} tone="moss" />
+          <Kpi label="Words per answer" value={`~${stats.avg_answer_words}`} />
+        </div>
+      ) : null}
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+        {/* Topic scores */}
+        <Card className="p-5 sm:p-6">
+          <CardHeader title="Topic scores" description="How you did on each topic in this session." />
+          <div className="mt-5 space-y-5">
+            {details.topic_scores.map((topic) => (
+              <div key={topic.topic}>
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="font-medium">{topic.topic}</span>
+                  <span className={cx("font-mono text-sm", topic.assessed === false ? "text-taupe" : "text-ink")}>{topic.assessed === false ? "Not assessed" : `${topic.score}/10`}</span>
+                </div>
+                {topic.assessed === false ? null : (
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-ink/[0.07]">
+                    <div className={cx("h-full rounded-full", topic.score >= 7 ? "bg-moss" : topic.score >= 5 ? "bg-ink" : "bg-clay")} style={{ width: `${topic.score * 10}%` }} />
+                  </div>
+                )}
+                {topic.comments ? <p className="mt-1.5 text-sm text-taupe">{topic.comments}</p> : null}
+              </div>
+            ))}
+          </div>
+        </Card>
+
+        {/* Strengths & weaknesses */}
+        <Card className="p-5 sm:p-6">
+          <CardHeader title="Strengths & gaps" />
+          <ListBlock icon="✓" tone="moss" title="Strengths" items={details.strengths} />
+          {details.weaknesses?.length ? <ListBlock icon="!" tone="clay" title="To improve" items={details.weaknesses} /> : null}
+        </Card>
+      </div>
+
+      {details.communication_feedback ? (
+        <Card className="flex flex-col gap-5 p-5 sm:flex-row sm:p-6">
+          <Tile3D icon="users" tone="moss" size={44} />
+          <div><h2 className="text-[17px] font-semibold">How you communicated</h2><p className="mt-1.5 leading-relaxed text-taupe">{details.communication_feedback}</p></div>
+        </Card>
+      ) : null}
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        {/* Mistakes */}
+        <Card className="p-5 sm:p-6">
+          <CardHeader title="Mistakes to fix" description="Your answer, and a stronger one." />
+          {details.mistakes_to_fix.length ? (
+            <div className="mt-5 space-y-3">
+              {details.mistakes_to_fix.map((item, index) => (
+                <div key={index} className="rounded-xl border border-line p-4 text-sm">
+                  <p className="font-medium">{item.question}</p>
+                  <p className="mt-2 rounded-lg bg-[#FBEFEA] px-3 py-2 text-[#8A2F20]"><span className="font-medium">You said: </span>{item.student_answer}</p>
+                  <p className="mt-1.5 rounded-lg bg-moss-soft px-3 py-2 text-moss"><span className="font-medium">Better: </span>{item.correct_answer}</p>
+                </div>
+              ))}
+            </div>
+          ) : <div className="mt-5"><EmptyState title="No critical mistakes">Nothing major to correct from this session.</EmptyState></div>}
+        </Card>
+
+        {/* Study plan */}
+        <Card className="p-5 sm:p-6">
+          <CardHeader title="Practise next" description="A short plan based on this session." action={<ButtonLink href="/interview/setup" size="sm">New session</ButtonLink>} />
+          <ol className="mt-5 space-y-3">
+            {details.study_plan.map((item, index) => (
+              <li key={item.topic} className="flex gap-4 rounded-xl border border-line p-4">
+                <span className="font-mono text-sm text-clay">{String(index + 1).padStart(2, "0")}</span>
+                <div className="min-w-0">
+                  <p className="font-medium">{item.topic} <span className="ml-1 font-mono text-xs text-taupe">{item.days} days</span></p>
+                  {item.resources.length ? <p className="mt-1 text-sm text-taupe">{item.resources.join(" · ")}</p> : null}
+                </div>
+              </li>
+            ))}
+          </ol>
+        </Card>
+      </div>
+
+      {/* Question breakdown */}
+      {details.question_breakdown?.length ? (
+        <Card className="p-5 sm:p-6">
+          <CardHeader title="Question by question" description={`${details.question_breakdown.length} questions analysed`} />
+          <div className="mt-5 space-y-3">
+            {details.question_breakdown.map((item, index) => {
+              const verdict = VERDICT[item.verdict] ?? VERDICT.not_answered;
+              return (
+                <div key={index} className={cx("rounded-xl border border-l-4 border-line bg-white p-4 text-sm", verdict.bar)}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className={cx("font-mono text-[11px] uppercase tracking-wider", verdict.text)}>Q{index + 1} · {verdict.label}{item.topic ? ` · ${item.topic}` : ""}</span>
+                    <span className="font-mono text-sm">{item.score}/10</span>
+                  </div>
+                  <p className="mt-2 font-medium text-ink">{item.question}</p>
+                  <p className="mt-1 text-taupe">You said: {item.answer_summary}</p>
+                  <p className="mt-2 rounded-lg bg-canvas px-3 py-2 text-ink">{item.feedback}</p>
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      ) : null}
+
+      {/* Transcript */}
+      <Card className="p-5 sm:p-6">
+        <CardHeader title="Transcript" description={`${transcript.length} lines`} />
+        <div className="mt-5 max-h-[28rem] space-y-3 overflow-y-auto pr-1">
+          {transcript.map((line, index) => {
+            const mentor = line.speaker === "bharath";
+            return (
+              <div key={index} className={cx("flex", mentor ? "justify-start" : "justify-end")}>
+                <div className={cx("max-w-[85%] rounded-2xl px-4 py-2.5 text-sm", mentor ? "rounded-tl-md border border-line bg-white" : "rounded-tr-md bg-ink text-canvas")}>
+                  <p className={cx("mb-0.5 font-mono text-[10px] uppercase tracking-wider", mentor ? "text-clay" : "text-canvas/60")}>{mentor ? "Avik" : "You"}</p>
+                  {line.text}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+function ListBlock({ icon, tone, title, items }: { icon: string; tone: "moss" | "clay"; title: string; items: string[] }): ReactNode {
+  if (!items.length) return null;
+  return (
+    <div className="mt-5">
+      <p className="text-xs font-medium text-taupe">{title}</p>
+      <ul className="mt-2 space-y-2">
+        {items.map((item) => (
+          <li key={item} className="flex gap-3 text-sm leading-relaxed">
+            <span className={cx("mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-semibold", tone === "moss" ? "bg-moss-soft text-moss" : "bg-clay-soft text-[#9C4B33]")}>{icon}</span>
+            {item}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export default function ReportPage() { return <RouteGuard nav={false}><ReportContent /></RouteGuard>; }

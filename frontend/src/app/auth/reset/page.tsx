@@ -1,15 +1,17 @@
 /**
  * @file frontend/src/app/auth/reset/page.tsx
- * Reset password page (linked from email).
+ * Reset password (linked from email) — split layout with Avik on the 3D stage.
  */
 
 "use client";
 
-import { useState, FormEvent, Suspense } from "react";
-import Link from "next/link";
+import { useState, type FormEvent, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { PasswordStrength } from "@/components/auth/PasswordStrength";
 import { API_BASE_URL } from "@/lib/config";
+import { AuthFrame } from "@/components/atelier/AuthFrame";
+import { Tile3D } from "@/components/atelier/Tile3D";
+import { Alert, Button, ButtonLink, Field } from "@/components/atelier/ui";
 
 const API = API_BASE_URL;
 
@@ -44,39 +46,32 @@ function ResetContent() {
     }
   }
 
-  if (done) return (
-    <main className="flex min-h-screen items-center justify-center px-4">
-      <div className="glass-card max-w-sm w-full p-8 text-center">
-        <div className="text-4xl mb-3">🔑</div>
-        <h1 className="text-xl font-bold mb-2">Password reset!</h1>
-        <p className="text-sm text-taupe mb-4">You can now sign in with your new password.</p>
-        <Link href="/auth/login" className="btn-primary">Go to Sign in</Link>
-      </div>
-    </main>
-  );
-
   return (
-    <main className="flex min-h-screen items-center justify-center px-4">
-      <div className="glass-card w-full max-w-sm p-8 animate-fade-in-up">
-        <h1 className="text-2xl font-bold mb-1">Set new password</h1>
-        <p className="text-sm text-taupe mb-6">Choose a strong password of at least 8 characters.</p>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {error && <p className="text-sm text-[#9C3524]">{error}</p>}
-          <div>
-            <label className="block text-sm font-medium text-ink mb-1.5">New password</label>
-            <input
-              name="password" type="password" required minLength={8}
-              value={password} onChange={(e) => setPassword(e.target.value)}
-              className="input-field w-full" placeholder="Min. 8 characters"
-            />
-            <PasswordStrength password={password} />
-          </div>
-          <button type="submit" disabled={loading} className="btn-primary w-full">
-            {loading ? "Saving…" : "Reset password"}
-          </button>
-        </form>
-      </div>
-    </main>
+    <AuthFrame persona="male" stageCaption="A fresh password, then straight back to practice.">
+      {done ? (
+        <div className="animate-fade-in-up">
+          <Tile3D icon="user" tone="moss" size={56} />
+          <h1 className="mt-7 text-[28px] font-bold leading-tight">Password updated</h1>
+          <p className="mt-2 text-[15px] text-taupe">You can now sign in with your new password.</p>
+          <ButtonLink href="/auth/login" size="lg" className="mt-8 w-full">Go to sign in</ButtonLink>
+        </div>
+      ) : (
+        <div className="animate-fade-in-up">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-taupe">Account recovery</p>
+          <h1 className="mt-1 text-[28px] font-bold leading-tight">Set a new password</h1>
+          <p className="mt-2 text-[15px] text-taupe">Choose a strong password of at least 8 characters.</p>
+          <form onSubmit={handleSubmit} className="mt-8 space-y-4">
+            {error ? <Alert onClose={() => setError("")}>{error}</Alert> : null}
+            <div>
+              <Field label="New password" name="password" type="password" autoComplete="new-password" required minLength={8}
+                value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Min. 8 characters" />
+              <PasswordStrength password={password} />
+            </div>
+            <Button type="submit" size="lg" loading={loading} className="w-full">{loading ? "Saving…" : "Reset password"}</Button>
+          </form>
+        </div>
+      )}
+    </AuthFrame>
   );
 }
 

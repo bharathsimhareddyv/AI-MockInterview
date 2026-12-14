@@ -52,7 +52,8 @@ export default function HomePage() {
     if (seen) { setIntro("done"); setLine(0); return; }
     timers.current.push(setTimeout(() => { setIntro("done"); try { sessionStorage.setItem("ams-welcome", "1"); } catch { /* ignore */ } }, 2600));
     timers.current.push(setTimeout(() => setLine(0), 3000));
-    return () => timers.current.forEach(clearTimeout);
+    const pending = timers.current;
+    return () => pending.forEach(clearTimeout);
   }, []);
 
   // Silent caption greeting: cycle the two lines.

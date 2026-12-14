@@ -111,6 +111,7 @@ function LiveInterview() {
   const [muted, setMuted] = useState(true);
   const [videoOn, setVideoOn] = useState(false);
   const [seconds, setSeconds] = useState(0);
+  const [plannedMinutes, setPlannedMinutes] = useState<number | null>(null);
   const [notice, setNotice] = useState("");
   const [recordingConsent, setRecordingConsent] = useState(false);
   const [sessionMode, setSessionMode] = useState<"interview" | "mentor_class" | "mixed" | "communication">("interview");
@@ -220,6 +221,7 @@ function LiveInterview() {
       .then((result) => {
         setRecordingConsent(result.interview.recordingConsent);
         if (result.interview.mode) setSessionMode(result.interview.mode);
+        if (result.interview.durationMin) setPlannedMinutes(result.interview.durationMin);
         const topics = (result.interview.timeSplit ?? [])
           .map((item) => item.techName)
           .filter((name) => Boolean(name) && name.toLowerCase() !== "mixed");
@@ -578,77 +580,81 @@ function LiveInterview() {
   const canSpeak = status === "connected";
   const minutes = String(Math.floor(seconds / 60)).padStart(2, "0");
   const secs = String(seconds % 60).padStart(2, "0");
+  const progress = plannedMinutes ? Math.min(100, (seconds / (plannedMinutes * 60)) * 100) : 0;
   const modeLabel =
     sessionMode === "communication"
-      ? "Communication Studio"
+      ? "Communication studio"
       : sessionMode === "mentor_class"
-        ? "Mentor Class Studio"
+        ? "Mentor class"
         : sessionMode === "mixed"
-          ? "Mixed Coaching Studio"
-          : "Live Interview Studio";
+          ? "Mixed coaching"
+          : "Live interview";
+  const statusTone =
+    status === "connected" ? "border-moss/20 bg-moss-soft text-moss"
+      : status === "ended" || status === "error" ? "border-[#B3412E]/20 bg-[#FBEFEA] text-[#9C3524]"
+        : "border-clay/25 bg-clay-soft text-[#9C4B33]";
+  const tabs = [
+    { id: "chat" as const, label: "Conversation", count: transcript.length },
+    { id: "code" as const, label: "Code", count: codeProblem ? "•" : null },
+    { id: "notes" as const, label: "Notes", count: notes.length },
+  ];
 
   return (
     <div
-      className="flex min-h-screen flex-col bg-canvas text-ink"
+      className="atelier flex min-h-screen flex-col bg-canvas text-ink"
       onPointerDown={() => {
         if (audioBlocked) void unlockAudio();
       }}
     >
-      {/* Executive Studio Top App Bar */}
+      {/* ── Top bar ─────────────────────────────────────── */}
       <header className="sticky top-0 z-20 border-b border-line bg-canvas/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3 md:px-6">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <Link
               href="/dashboard"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-line bg-canvas text-clay transition hover:border-clay/30 hover:text-ink"
-              title="Back to Dashboard"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-line bg-white text-ink transition-colors hover:bg-[#FAF8F5]"
+              title="Back to home"
+              aria-label="Back to home"
             >
               ←
             </Link>
-            <Logo size={34} className="hidden sm:block" />
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="h-2 w-2 rounded-full bg-moss" />
-                <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#9C4B33]">
-                  AI Mentor Studio
-                </span>
-              </div>
-              <h1 className="text-base font-bold tracking-tight text-ink sm:text-lg">{modeLabel}</h1>
+            <Logo size={32} className="hidden sm:block" />
+            <div className="min-w-0">
+              <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-taupe">AI Mentor Studio</p>
+              <h1 className="truncate font-jakarta text-base font-semibold tracking-tight text-ink sm:text-lg">{modeLabel}</h1>
             </div>
+            {sessionTopics.length ? (
+              <div className="ml-2 hidden items-center gap-1.5 lg:flex">
+                {sessionTopics.slice(0, 3).map((topic) => (
+                  <span key={topic} className="rounded-full border border-line bg-white px-2.5 py-0.5 text-xs font-medium text-taupe">{topic}</span>
+                ))}
+              </div>
+            ) : null}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-wider ${
-                status === "reconnecting" || status === "connecting"
-                  ? "border border-clay/30 bg-clay-soft text-[#9C4B33]"
-                  : status === "ended" || status === "error"
-                    ? "border border-[#B3412E]/25 bg-[#FBEFEA] text-[#9C3524]"
-                    : "border border-moss/30 bg-moss-soft text-moss"
-              }`}
-            >
-              <span
-                className={`h-1.5 w-1.5 rounded-full ${
-                  status === "connected" ? "bg-moss animate-pulse" : "bg-clay"
-                }`}
-              />
+          <div className="flex items-center gap-2">
+            <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium capitalize ${statusTone}`}>
+              <span className={`h-1.5 w-1.5 rounded-full ${status === "connected" ? "animate-pulse bg-moss" : "bg-clay"}`} />
               {status === "reconnecting" && statusMessage ? statusMessage : status}
             </span>
             <div
-              className="rounded-xl border border-line bg-canvas px-3 py-1.5 font-mono text-sm font-semibold tracking-wider text-ink"
+              className="rounded-xl border border-line bg-white px-3 py-1.5 font-mono text-sm tracking-wider text-ink"
               title={status !== "connected" ? "Timer paused while reconnecting" : "Active session time"}
             >
               {minutes}:{secs}
+              {plannedMinutes ? <span className="text-taupe"> / {String(plannedMinutes).padStart(2, "0")}:00</span> : null}
             </div>
           </div>
         </div>
+        <div className="h-0.5 w-full bg-ink/[0.06]">
+          <div className="h-full bg-ink transition-[width] duration-1000" style={{ width: `${progress}%` }} />
+        </div>
       </header>
 
-      {/* Studio Workspace Body */}
-      <main className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-4 px-4 py-4 md:px-6">
+      <main className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col gap-4 px-4 py-5 md:px-6">
         {audioBlocked ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-moss/30 bg-moss-soft px-4 py-3 text-sm text-moss">
-            <span>Click <strong>Enable Audio</strong> so your browser allows interviewer voice playback.</span>
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-white px-4 py-3 text-sm text-ink">
+            <span>Your browser blocked sound. Click <strong>Enable audio</strong> to hear your interviewer.</span>
             <button type="button" onClick={() => void unlockAudio()} className="btn-primary px-4 py-1.5 text-xs">
               Enable audio
             </button>
@@ -656,7 +662,7 @@ function LiveInterview() {
         ) : null}
 
         {activeNotice ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-clay/30 bg-clay-soft px-4 py-2.5 text-sm text-[#9C4B33]">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-clay/25 bg-clay-soft px-4 py-2.5 text-sm text-[#8A4430]">
             <span>{activeNotice}</span>
             {status === "error" ? (
               <button type="button" onClick={reconnectNow} className="btn-primary px-3 py-1.5 text-xs">
@@ -666,71 +672,81 @@ function LiveInterview() {
           </div>
         ) : null}
 
-        <div className="grid flex-1 gap-5 lg:grid-cols-[minmax(360px,460px)_1fr]">
-          {/* Left Studio Console: Office Stage + Camera + Media Dock */}
+        <div className="grid flex-1 gap-5 lg:grid-cols-[minmax(360px,480px)_1fr]">
+          {/* ── Left: 3D stage + controls ───────────────── */}
           <aside className="flex flex-col gap-4">
-            <div className="glass-card relative flex flex-col gap-4 p-4">
-              <div className="relative">
-                <MentorStage
-                  mode={interviewerMode}
-                  activeSpeaker={activeSpeaker}
-                  isSpeaking={avatarState === "speaking"}
-                  isListening={avatarState === "listening" && !muted}
-                  isThinking={avatarState === "thinking"}
-                  analyser={analyser}
-                  onModeChange={handleInterviewerModeChange}
-                />
+            <div className="relative rounded-[24px] border border-line bg-white p-2.5">
+              <MentorStage
+                mode={interviewerMode}
+                activeSpeaker={activeSpeaker}
+                isSpeaking={avatarState === "speaking"}
+                isListening={avatarState === "listening" && !muted}
+                isThinking={avatarState === "thinking"}
+                analyser={analyser}
+                onModeChange={handleInterviewerModeChange}
+              />
 
-                {videoOn ? (
-                  <div className="absolute bottom-14 right-3 w-32 overflow-hidden rounded-xl border-2 border-line bg-canvas shadow-xl sm:w-36">
-                    <video ref={videoRef} autoPlay playsInline muted className="aspect-video w-full scale-x-[-1] object-cover" />
-                    <span className="absolute left-1.5 top-1.5 flex items-center gap-1 rounded-full bg-canvas/80 px-1.5 py-0.5 text-[10px] font-medium text-moss">
-                      <span className="h-1.5 w-1.5 rounded-full bg-moss" />
-                      You
-                    </span>
-                  </div>
-                ) : null}
+              {videoOn ? (
+                <div className="absolute bottom-16 right-5 w-32 overflow-hidden rounded-xl border-2 border-white bg-ink shadow-[0_12px_32px_-12px_rgba(50,50,50,0.45)] sm:w-36">
+                  <video ref={videoRef} autoPlay playsInline muted className="aspect-video w-full scale-x-[-1] object-cover" />
+                  <span className="absolute left-1.5 top-1.5 flex items-center gap-1 rounded-full bg-white/85 px-1.5 py-0.5 text-[10px] font-medium text-ink">
+                    <span className="h-1.5 w-1.5 rounded-full bg-moss" />
+                    You
+                  </span>
+                </div>
+              ) : null}
+            </div>
+
+            {/* Control dock */}
+            <div className="rounded-[24px] border border-line bg-white p-4">
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => void toggleMic()}
+                  disabled={!canSpeak}
+                  className={`flex h-14 flex-1 items-center justify-center gap-2.5 rounded-2xl text-[15px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                    !muted ? "bg-moss text-canvas hover:bg-[#265C35]" : "bg-ink text-canvas hover:bg-[#1F1F1F]"
+                  }`}
+                >
+                  {!muted ? <span className="relative flex h-2.5 w-2.5"><span className="absolute inset-0 animate-ping rounded-full bg-canvas/60" /><span className="relative h-2.5 w-2.5 rounded-full bg-canvas" /></span> : <MicIcon muted={muted} />}
+                  <span>{isReconnecting ? "Reconnecting…" : muted ? "Start speaking" : "Listening · tap to mute"}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void toggleVideo()}
+                  className={`grid h-14 w-14 place-items-center rounded-2xl border transition-colors ${
+                    videoOn ? "border-moss/30 bg-moss-soft text-moss" : "border-line bg-white text-ink hover:bg-[#FAF8F5]"
+                  }`}
+                  title={videoOn ? "Turn camera off" : "Turn camera on"}
+                  aria-label={videoOn ? "Turn camera off" : "Turn camera on"}
+                >
+                  <VideoIcon enabled={videoOn} />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleEndInterview}
+                  className="h-14 rounded-2xl border border-[#B3412E]/25 bg-white px-5 text-sm font-semibold text-[#9C3524] transition-colors hover:bg-[#FBEFEA] disabled:opacity-50"
+                  disabled={status === "ending" || status === "ended"}
+                >
+                  End
+                </button>
               </div>
 
-              {/* Audio & Progress Dock */}
-              <div className="rounded-2xl border border-line bg-canvas p-3.5">
-                <div className="mb-3">
-                  <div className="mb-1.5 flex items-center justify-between text-[11px] uppercase tracking-wider text-taupe">
-                    <span>Session Progress</span>
-                    <span className="font-mono text-ink">
-                      {minutes}:{secs}
-                      {isReconnecting ? " · paused" : ""}
-                    </span>
-                  </div>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-canvas">
-                    <div className="h-full w-1/3 rounded-full bg-gradient-to-r from-clay via-clay to-moss" />
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-2 text-xs text-ink">
-                  <label htmlFor="avik-volume" className="font-medium">
-                    Speaker {playbackMuted ? "Muted" : `${Math.round(volume * 100)}%`}
-                  </label>
-                  <div className="flex items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() => void playTestTone()}
-                      className="rounded-md border border-clay/30 px-2 py-0.5 text-[11px] text-[#9C4B33] transition hover:bg-clay-soft"
-                    >
-                      Test sound
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void unlockAudio();
-                        setPlaybackMuted(!playbackMuted);
-                      }}
-                      className="rounded-md border border-moss/30 px-2 py-0.5 text-[11px] text-moss transition hover:bg-moss-soft"
-                    >
-                      {playbackMuted ? "Unmute" : "Mute"}
-                    </button>
-                  </div>
-                </div>
+              <div className="mt-4 flex items-center gap-3 border-t border-line pt-4">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void unlockAudio();
+                    setPlaybackMuted(!playbackMuted);
+                  }}
+                  className="shrink-0 rounded-lg border border-line px-2.5 py-1 text-xs font-medium text-ink transition-colors hover:bg-[#FAF8F5]"
+                  aria-label={playbackMuted ? "Unmute interviewer" : "Mute interviewer"}
+                >
+                  {playbackMuted ? "🔇" : "🔊"}
+                </button>
+                <label htmlFor="avik-volume" className="sr-only">Interviewer volume</label>
                 <input
                   id="avik-volume"
                   type="range"
@@ -743,117 +759,69 @@ function LiveInterview() {
                     if (playbackMuted) setPlaybackMuted(false);
                     setVolume(Number(event.target.value));
                   }}
-                  className="mt-2 w-full accent-[#323232]"
+                  className="w-full accent-[#323232]"
                 />
-              </div>
-
-              {/* Media Controls Bar */}
-              <div className="grid grid-cols-[1fr_auto_auto] items-center gap-2">
+                <span className="w-10 shrink-0 text-right font-mono text-xs text-taupe">{playbackMuted ? "0" : Math.round(volume * 100)}%</span>
                 <button
                   type="button"
-                  onClick={() => void toggleMic()}
-                  disabled={!canSpeak}
-                  className={`flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
-                    !muted
-                      ? "bg-moss text-canvas"
-                      : "bg-clay text-canvas hover:brightness-105"
-                  }`}
+                  onClick={() => void playTestTone()}
+                  className="shrink-0 rounded-lg border border-line px-2.5 py-1 text-xs font-medium text-ink transition-colors hover:bg-[#FAF8F5]"
                 >
-                  <MicIcon muted={muted} />
-                  <span>{isReconnecting ? "Reconnecting..." : muted ? "Start Speaking" : "Mic Live · Mute"}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => void toggleVideo()}
-                  className={`flex items-center justify-center gap-2 rounded-xl border px-3.5 py-3 text-sm font-medium transition ${
-                    videoOn
-                      ? "border-moss bg-moss-soft text-moss"
-                      : "border-line bg-canvas text-ink hover:border-clay/30"
-                  }`}
-                  title={videoOn ? "Turn camera off" : "Turn camera on"}
-                >
-                  <VideoIcon enabled={videoOn} />
-                  <span className="hidden sm:inline">{videoOn ? "Cam On" : "Video"}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleEndInterview}
-                  className="rounded-xl border border-[#B3412E]/25 bg-[#FBEFEA] px-4 py-3 text-sm font-medium text-[#9C3524] transition hover:bg-[#FBEFEA] disabled:opacity-50"
-                  disabled={status === "ending" || status === "ended"}
-                >
-                  End
+                  Test
                 </button>
               </div>
+              <p className="mt-3 font-mono text-[11px] text-taupe">
+                {isReconnecting ? "Timer paused while reconnecting" : plannedMinutes ? `${Math.round(progress)}% of ${plannedMinutes} min used` : "Session in progress"}
+              </p>
             </div>
           </aside>
 
-          {/* Right Interactive Studio Panel: Tabs for Chat, Code IDE, Notes */}
-          <section className="glass-card flex h-[690px] max-h-[82vh] flex-col overflow-hidden">
-            {/* Workspace Tabs Header */}
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line bg-canvas/80 px-5 py-3">
-              <div className="flex items-center gap-1.5 rounded-xl border border-line bg-canvas p-1">
-                <button
-                  type="button"
-                  onClick={() => setRightTab("chat")}
-                  className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
-                    rightTab === "chat"
-                      ? "bg-ink text-canvas"
-                      : "text-ink hover:text-ink"
-                  }`}
-                >
-                  Conversation ({transcript.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRightTab("code")}
-                  className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
-                    rightTab === "code"
-                      ? "bg-clay text-canvas"
-                      : "text-ink hover:text-ink"
-                  }`}
-                >
-                  Code Editor {codeProblem ? "• Active" : ""}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRightTab("notes")}
-                  className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
-                    rightTab === "notes"
-                      ? "bg-moss text-canvas"
-                      : "text-ink hover:text-ink"
-                  }`}
-                >
-                  Notes ({notes.length})
-                </button>
+          {/* ── Right: workspace ────────────────────────── */}
+          <section className="flex h-[700px] max-h-[82vh] flex-col overflow-hidden rounded-[24px] border border-line bg-white">
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3 sm:px-5">
+              <div role="tablist" aria-label="Workspace" className="inline-flex rounded-xl border border-line bg-canvas p-0.5">
+                {tabs.map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={rightTab === tab.id}
+                    onClick={() => setRightTab(tab.id)}
+                    className={`flex items-center gap-1.5 rounded-[10px] px-3.5 py-1.5 text-sm font-medium transition-colors ${
+                      rightTab === tab.id ? "bg-ink text-canvas" : "text-taupe hover:text-ink"
+                    }`}
+                  >
+                    {tab.label}
+                    {tab.count ? <span className={`font-mono text-[11px] ${rightTab === tab.id ? "text-canvas/70" : tab.id === "code" ? "text-clay" : "text-taupe"}`}>{tab.count}</span> : null}
+                  </button>
+                ))}
               </div>
 
               <button
                 type="button"
                 onClick={raiseHand}
                 disabled={!canSpeak}
-                className="rounded-xl border border-clay/30 bg-canvas px-3 py-1.5 text-xs font-medium text-[#9C4B33] transition hover:border-clay/30 disabled:opacity-40"
+                className="rounded-xl border border-line bg-white px-3 py-1.5 text-sm font-medium text-ink transition-colors hover:bg-[#FAF8F5] disabled:opacity-40"
               >
-                ✋ Ask doubt
+                ✋ Ask a doubt
               </button>
             </div>
 
             {rightTab === "chat" ? (
-              <div className="flex min-h-0 flex-1 flex-col p-4 sm:p-5">
-                {/* Compact Concept / Focus Drawer */}
-                <div className="mb-3 shrink-0 rounded-2xl border border-line bg-canvas p-3">
+              <div className="flex min-h-0 flex-1 flex-col">
+                {/* Focus concepts */}
+                <div className="shrink-0 border-b border-line bg-canvas/60 px-4 py-3 sm:px-5">
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#9C4B33]">
-                      {sessionMode === "communication" ? "Communication Focus" : "Concepts to Guide / Practice"}
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-taupe">
+                      {sessionMode === "communication" ? "Focus areas" : "Concepts to cover"}
                     </span>
                     <button
                       type="button"
                       onClick={applySelectedConcepts}
                       disabled={!canSpeak || selectedConcepts.length === 0}
-                      className="rounded-lg bg-moss-soft px-3 py-1 text-xs font-semibold text-moss transition hover:bg-moss-soft disabled:opacity-40"
+                      className="rounded-lg bg-ink px-3 py-1 text-xs font-medium text-canvas transition-colors hover:bg-[#1F1F1F] disabled:opacity-40"
                     >
-                      {sessionMode === "communication" ? `Practice (${selectedConcepts.length})` : `Guide me (${selectedConcepts.length})`}
+                      {sessionMode === "communication" ? `Practise (${selectedConcepts.length})` : `Guide me (${selectedConcepts.length})`}
                     </button>
                   </div>
 
@@ -865,10 +833,9 @@ function LiveInterview() {
                           key={concept}
                           type="button"
                           onClick={() => toggleConcept(concept)}
-                          className={`rounded-full border px-2.5 py-1 text-xs transition ${
-                            active
-                              ? "border-moss bg-moss-soft text-moss"
-                              : "border-line bg-canvas text-taupe hover:text-ink"
+                          aria-pressed={active}
+                          className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                            active ? "border-ink bg-ink text-canvas" : "border-line bg-white text-taupe hover:text-ink"
                           }`}
                         >
                           {active ? "✓ " : "+ "}
@@ -891,8 +858,8 @@ function LiveInterview() {
                       }}
                       placeholder={
                         sessionMode === "communication"
-                          ? "Add focus area (e.g. Self intro, Fluency, Storytelling)..."
-                          : "Add any concept (e.g. Closures, SQL Joins, System Design)..."
+                          ? "Add a focus area (e.g. Self intro, Fluency)…"
+                          : "Add a concept (e.g. Closures, SQL joins)…"
                       }
                       className="input-field flex-1 py-1.5 text-xs"
                     />
@@ -902,77 +869,59 @@ function LiveInterview() {
                   </div>
                 </div>
 
-                {/* Fixed Scrollable Conversation Feed */}
-                <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-2">
+                {/* Conversation */}
+                <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-5">
                   {transcript.length ? (
                     transcript.map((line, index) => {
                       const isAssistant = line.role === "assistant";
                       const label = isAssistant ? (line.speakerName ?? "Interviewer") : "You";
-                      const badgeChar = isAssistant ? label.slice(0, 1).toUpperCase() : "Y";
                       return (
-                        <div
-                          key={`${line.at}-${index}`}
-                          className={`flex gap-3 ${isAssistant ? "justify-start" : "justify-end"}`}
-                        >
+                        <div key={`${line.at}-${index}`} className={`flex gap-3 ${isAssistant ? "justify-start" : "justify-end"}`}>
                           {isAssistant ? (
-                            <div
-                              className={`mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                                label === "Arvi"
-                                  ? "bg-clay text-canvas"
-                                  : "bg-ink text-canvas"
-                              }`}
-                            >
-                              {badgeChar}
+                            <div className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full font-jakarta text-xs font-semibold text-canvas ${label === "Arvi" ? "bg-arvi" : "bg-avik"}`}>
+                              {label.slice(0, 1).toUpperCase()}
                             </div>
                           ) : null}
                           <div
-                            className={`max-w-[85%] rounded-2xl border px-4 py-3 text-sm leading-relaxed ${
-                              isAssistant
-                                ? "rounded-tl-sm border-line bg-canvas text-ink"
-                                : "rounded-tr-sm border-moss/30 bg-moss-soft text-moss"
+                            className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
+                              isAssistant ? "rounded-tl-md border border-line bg-canvas text-ink" : "rounded-tr-md bg-ink text-canvas"
                             }`}
                           >
-                            <p className="mb-1 text-[10px] font-semibold uppercase tracking-widest text-[#9C4B33]">
-                              {label}
-                            </p>
+                            <p className={`mb-1 font-mono text-[10px] uppercase tracking-[0.14em] ${isAssistant ? "text-taupe" : "text-canvas/60"}`}>{label}</p>
                             <p className="whitespace-pre-wrap">{line.text}</p>
                           </div>
                         </div>
                       );
                     })
                   ) : (
-                    <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-[#8B95B8]">
-                      <p className="text-sm font-medium text-ink">
-                        {status === "connecting" ? "Preparing your studio room..." : "Your session is live"}
+                    <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
+                      <p className="font-jakarta text-[15px] font-semibold text-ink">
+                        {status === "connecting" ? "Preparing your studio…" : "Your session is live"}
                       </p>
-                      <p className="max-w-sm text-xs">
-                        Select concepts above, click <strong>Start Speaking</strong>, or type a message below in English.
+                      <p className="max-w-sm text-sm text-taupe">
+                        Pick concepts above, press <strong className="text-ink">Start speaking</strong>, or type a message below.
                       </p>
                     </div>
                   )}
                   {interimSpeech ? (
-                    <div className="ml-auto max-w-[80%] rounded-2xl border border-moss/30 bg-moss-soft px-4 py-2 text-xs italic text-moss">
+                    <div className="ml-auto max-w-[80%] rounded-2xl rounded-tr-md border border-dashed border-ink/20 px-4 py-2 text-xs italic text-taupe">
                       Listening: {interimSpeech}…
                     </div>
                   ) : null}
                   <div ref={transcriptEndRef} />
                 </div>
 
-                {/* Floating Composer */}
-                <form onSubmit={handleChatSubmit} className="mt-3 flex shrink-0 gap-2 border-t border-line pt-3">
+                {/* Composer */}
+                <form onSubmit={handleChatSubmit} className="flex shrink-0 gap-2 border-t border-line p-3 sm:px-5">
                   <input
                     type="text"
                     value={chatInput}
                     onChange={(event) => setChatInput(event.target.value)}
                     disabled={!canSpeak}
-                    placeholder={canSpeak ? "Type in English to ask or answer..." : "Waiting for connection..."}
+                    placeholder={canSpeak ? "Type to ask or answer…" : "Waiting for connection…"}
                     className="input-field flex-1"
                   />
-                  <button
-                    type="submit"
-                    disabled={!canSpeak || !chatInput.trim()}
-                    className="btn-primary px-5 py-2.5 text-sm disabled:opacity-50"
-                  >
+                  <button type="submit" disabled={!canSpeak || !chatInput.trim()} className="btn-primary px-5 py-2.5 text-sm">
                     Send
                   </button>
                 </form>
@@ -980,59 +929,59 @@ function LiveInterview() {
             ) : null}
 
             {rightTab === "code" ? (
-              <div className="flex min-h-0 flex-1 flex-col p-5">
-                <div className="mb-3 flex flex-wrap items-start justify-between gap-2 rounded-xl border border-line bg-canvas p-3.5">
-                  <div>
-                    <span className="rounded bg-clay-soft px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-[#9C4B33]">
-                      {codeProblem?.language ?? "javascript / text"}
-                    </span>
-                    <h2 className="mt-1.5 text-base font-semibold text-ink">
-                      {codeProblem?.title ?? "Scratchpad & Coding Workspace"}
-                    </h2>
-                    <p className="mt-1 text-xs text-ink">
-                      {codeProblem?.description ?? "Write code here anytime and submit it to your interviewer for live review."}
-                    </p>
-                  </div>
+              <div className="flex min-h-0 flex-1 flex-col p-4 sm:p-5">
+                <div className="mb-3 rounded-xl border border-line bg-canvas p-4">
+                  <span className="rounded-md bg-clay-soft px-2 py-0.5 font-mono text-[11px] text-[#9C4B33]">
+                    {codeProblem?.language ?? "javascript / text"}
+                  </span>
+                  <h2 className="mt-2 text-base font-semibold text-ink">{codeProblem?.title ?? "Scratchpad"}</h2>
+                  <p className="mt-1 text-sm text-taupe">
+                    {codeProblem?.description ?? "Write code here any time and submit it to your interviewer for live review."}
+                  </p>
                 </div>
-                <textarea
-                  value={code}
-                  onChange={(event) => setCode(event.target.value)}
-                  spellCheck={false}
-                  placeholder="// Write your solution or code snippet here..."
-                  className="min-h-0 flex-1 w-full resize-none rounded-2xl border border-line bg-canvas p-4 font-mono text-sm leading-relaxed text-moss outline-none focus:border-moss"
-                />
+                <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-ink bg-[#262626]">
+                  <div className="flex items-center gap-1.5 border-b border-white/10 px-4 py-2.5">
+                    <span className="h-2.5 w-2.5 rounded-full bg-clay" />
+                    <span className="h-2.5 w-2.5 rounded-full bg-stage" />
+                    <span className="h-2.5 w-2.5 rounded-full bg-[#4F9463]" />
+                    <span className="ml-3 font-mono text-[11px] text-[#B9B2A8]">solution</span>
+                  </div>
+                  <textarea
+                    value={code}
+                    onChange={(event) => setCode(event.target.value)}
+                    spellCheck={false}
+                    placeholder="// Write your solution here…"
+                    className="min-h-0 w-full flex-1 resize-none bg-transparent p-4 font-mono text-sm leading-relaxed text-[#F5F1EC] outline-none placeholder:text-[#8A847D]"
+                  />
+                </div>
                 <div className="mt-3 flex justify-end gap-2">
                   <button type="button" onClick={() => setRightTab("chat")} className="btn-ghost px-4 py-2 text-sm">
                     Back to chat
                   </button>
-                  <button
-                    type="button"
-                    onClick={submitCode}
-                    disabled={!canSpeak || !code.trim()}
-                    className="btn-primary px-5 py-2 text-sm disabled:opacity-50"
-                  >
-                    Submit code for review
+                  <button type="button" onClick={submitCode} disabled={!canSpeak || !code.trim()} className="btn-primary px-5 py-2 text-sm">
+                    Submit for review
                   </button>
                 </div>
               </div>
             ) : null}
 
             {rightTab === "notes" ? (
-              <div className="flex min-h-0 flex-1 flex-col p-5">
-                <h2 className="mb-3 text-base font-semibold text-ink">Session Key Notes &amp; Coaching Tips</h2>
+              <div className="flex min-h-0 flex-1 flex-col p-4 sm:p-5">
+                <h2 className="mb-3 text-base font-semibold text-ink">Key notes &amp; coaching tips</h2>
                 <div className="min-h-0 flex-1 overflow-y-auto pr-1">
                   {notes.length ? (
-                    <ul className="space-y-2.5 text-sm text-ink">
+                    <ol className="space-y-2.5 text-sm text-ink">
                       {notes.map((note, index) => (
                         <li key={index} className="flex gap-3 rounded-xl border border-line bg-canvas p-3.5">
-                          <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-moss" />
+                          <span className="font-mono text-xs text-clay">{String(index + 1).padStart(2, "0")}</span>
                           <span>{note}</span>
                         </li>
                       ))}
-                    </ul>
+                    </ol>
                   ) : (
-                    <div className="flex h-full items-center justify-center text-center text-sm text-taupe">
-                      Coaching points, summaries, and phrasing tips from Avik or Arvi will appear here.
+                    <div className="flex h-full flex-col items-center justify-center rounded-2xl border border-dashed border-ink/15 text-center">
+                      <p className="font-jakarta text-[15px] font-semibold">No notes yet</p>
+                      <p className="mt-1 max-w-xs text-sm text-taupe">Coaching points and phrasing tips from Avik or Arvi will appear here.</p>
                     </div>
                   )}
                 </div>

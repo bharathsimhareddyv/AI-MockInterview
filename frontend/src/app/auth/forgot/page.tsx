@@ -1,13 +1,16 @@
 /**
  * @file frontend/src/app/auth/forgot/page.tsx
- * Forgot password page.
+ * Forgot password — same split layout as login, with Arvi on the 3D stage.
  */
 
 "use client";
 
-import { useState, FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { API_BASE_URL } from "@/lib/config";
+import { AuthFrame } from "@/components/atelier/AuthFrame";
+import { Tile3D } from "@/components/atelier/Tile3D";
+import { Alert, Button, ButtonLink, Field } from "@/components/atelier/ui";
 
 const API = API_BASE_URL;
 
@@ -38,32 +41,29 @@ export default function ForgotPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center px-4">
-      <div className="glass-card w-full max-w-sm p-8 animate-fade-in-up">
-        <h1 className="text-2xl font-bold mb-1">Forgot password?</h1>
-        <p className="text-sm text-taupe mb-6">
-          Enter your email and we&apos;ll send a reset link.
-        </p>
-        {sent ? (
-          <div className="text-center">
-            <div className="text-4xl mb-3">📧</div>
-            <p className="text-sm text-ink">If that email is registered, a reset link has been sent.</p>
-            <Link href="/auth/login" className="btn-ghost mt-4 inline-block text-sm">Back to Sign in</Link>
-          </div>
-        ) : (
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {error && <p className="text-sm text-[#9C3524]">{error}</p>}
-            <div>
-              <label className="block text-sm font-medium text-ink mb-1.5">Email</label>
-              <input name="email" type="email" required className="input-field w-full" placeholder="you@example.com" />
-            </div>
-            <button type="submit" disabled={loading} className="btn-primary w-full">
-              {loading ? "Sending…" : "Send reset link"}
-            </button>
-            <Link href="/auth/login" className="block text-center text-sm text-taupe hover:text-ink">← Back to Sign in</Link>
+    <AuthFrame persona="female" stageCaption="Locked out? It happens. We'll get you back to practising.">
+      {sent ? (
+        <div className="animate-fade-in-up">
+          <Tile3D icon="file" tone="moss" size={56} />
+          <h1 className="mt-7 text-[28px] font-bold leading-tight">Check your inbox</h1>
+          <p className="mt-2 text-[15px] leading-relaxed text-taupe">If that email is registered, a reset link is on its way.</p>
+          <ButtonLink href="/auth/login" size="lg" className="mt-8 w-full">Back to sign in</ButtonLink>
+        </div>
+      ) : (
+        <div className="animate-fade-in-up">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-taupe">Account recovery</p>
+          <h1 className="mt-1 text-[28px] font-bold leading-tight">Forgot your password?</h1>
+          <p className="mt-2 text-[15px] text-taupe">Enter your email and we&apos;ll send you a reset link.</p>
+          <form onSubmit={handleSubmit} className="mt-8 space-y-4" noValidate>
+            {error ? <Alert onClose={() => setError("")}>{error}</Alert> : null}
+            <Field label="Email" name="email" type="email" autoComplete="email" required placeholder="you@example.com" />
+            <Button type="submit" size="lg" loading={loading} className="w-full">{loading ? "Sending…" : "Send reset link"}</Button>
           </form>
-        )}
-      </div>
-    </main>
+          <p className="mt-6 text-center text-sm text-taupe">
+            Remembered it? <Link href="/auth/login" className="font-medium text-ink underline decoration-ink/20 underline-offset-4 hover:decoration-ink">Sign in</Link>
+          </p>
+        </div>
+      )}
+    </AuthFrame>
   );
 }
